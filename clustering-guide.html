@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clustering by Hand</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['$$','$$']]},svg:{fontCache:'global'},options:{skipHtmlTags:['script','noscript','style','textarea','canvas','svg']}};
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js"></script>
+<style>
+/* VOICE everyday learning: a patient lab instructor, calm and exact
+   IDEA a drafting-table lab bench: each chapter pins a working instrument to the sheet with the lesson beside it
+   PICTURE live clustering instruments: EM fitting ellipses, graphs being cut, Laplacian eigenvectors painted on points
+   COLOUR blue-grey drafting paper, white sheets, ink navy; five cluster inks: prussian, carmine, amber, violet, teal
+   TYPE Literata for reading and headings, Public Sans for controls and readouts
+   LAYOUT laptop: lesson column left, instrument right (sticky on tall screens); phone: title, instrument, lesson */
+:root{color-scheme:light dark;
+--bg:light-dark(#dfe6ed,#0f151c);
+--sheet:light-dark(#ffffff,#17202a);
+--sheet2:light-dark(#f2f5f8,#1d2833);
+--ink:light-dark(#14202e,#e3e9ef);
+--muted:light-dark(#4a5a6b,#9eadbb);
+--rule:light-dark(#bccad6,#2f3d4b);
+--grid:light-dark(#e8eef3,#1c2631);
+--accent:light-dark(#0b4f8a,#6aa8ee);
+--c0:light-dark(#1c5fa8,#5b9be6);
+--c1:light-dark(#c1272d,#f0625f);
+--c2:light-dark(#c98400,#f2b33d);
+--c3:light-dark(#6b4c9a,#a98bd9);
+--c4:light-dark(#17857e,#4cc1b8);
+--try:light-dark(#e9f0f7,#162536);
+--sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+--serif:"Literata",Georgia,"Times New Roman",serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.62 var(--serif);overflow-x:clip}
+h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(28px,3.4vw,40px)}
+h3{font-size:20px;letter-spacing:-.01em;margin:1.6em 0 .4em}
+p{margin:0 0 1em}
+a{color:var(--accent)}
+code{font-size:.9em;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{padding-bottom:20px}
+.hero-top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin-bottom:24px}
+.hero-top p{font-size:18px;color:var(--muted);margin:0;max-width:58ch}
+.hero-figs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.sheet{background:var(--sheet);border:1px solid var(--rule);border-radius:6px}
+.fig{position:relative;min-height:300px}
+.fig>canvas,.fig>svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hero .fig{height:clamp(260px,34vw,400px)}
+.cap{font:14px/1.45 var(--sans);color:var(--muted);padding:10px 14px;border-top:1px solid var(--rule);display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.cap b{color:var(--ink);font-weight:600}
+nav.toc{position:relative;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--rule);padding-inline:max(4vw,16px)}
+nav.toc .wrap{display:flex;gap:4px 22px;overflow-x:auto;padding-block:12px;font:500 14px/1.3 var(--sans)}
+nav.toc a{flex:none;color:var(--muted);text-decoration:none;padding:6px 0;border-bottom:2px solid transparent}
+nav.toc a:hover,nav.toc a.on{color:var(--ink);border-bottom-color:var(--accent)}
+nav.toc a span{color:var(--accent);margin-right:6px;font-variant-numeric:tabular-nums}
+@media(min-width:900px){nav.toc{position:sticky;top:0}}
+.chap{padding-block:clamp(40px,6vw,88px) 8px;border-top:1px solid var(--rule)}
+.chap-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:8px 48px;align-items:end;margin-bottom:28px}
+.chap-head .n{font:600 15px/1 var(--sans);color:var(--accent);margin-bottom:12px}
+.chap-head .lede{font-size:18px;color:var(--muted);margin:0;max-width:60ch}
+.bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:32px 48px;align-items:start}
+.lesson{max-width:66ch}
+.rig{display:grid;gap:14px}
+@media(min-width:1000px) and (min-height:820px){.rig.stick{position:sticky;top:64px}}
+.try{background:var(--try);border:1px solid var(--rule);border-radius:6px;padding:16px 18px 6px;margin-bottom:28px;font:15.5px/1.55 var(--sans)}
+.try h3{font:600 16px/1.3 var(--sans);margin:0 0 8px;letter-spacing:0}
+.try ol{margin:0 0 10px;padding-left:1.3em}
+.try li{margin-bottom:6px}
+.try .see{color:var(--muted);margin:0 0 10px}
+.try .see b{color:var(--ink)}
+.eq{overflow-x:auto;overflow-y:hidden;margin:.6em 0 1.1em;padding:2px 0}
+details{border:1px solid var(--rule);border-radius:6px;background:var(--sheet);margin:0 0 1.2em}
+summary{cursor:pointer;padding:12px 16px;font:600 15px/1.4 var(--sans);list-style-position:inside}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details>div{padding:4px 18px 8px;font-size:16px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;font:14px/1.3 var(--sans)}
+.ctl label{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.ctl output{color:var(--ink);font-variant-numeric:tabular-nums;min-width:3.2em;white-space:nowrap}
+button,select{font:500 14px/1 var(--sans);color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:5px;min-height:40px;padding:0 14px;cursor:pointer}
+select{font-size:16px;padding-right:8px}
+button:hover{border-color:var(--accent)}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--sheet)}
+button[aria-pressed=true]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+input[type=range]{-webkit-appearance:none;appearance:none;width:130px;height:28px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--rule);border-radius:2px}
+input[type=range]::-moz-range-track{height:4px;background:var(--rule);border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:2px solid var(--sheet);margin-top:-7px}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid var(--sheet)}
+.read{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:8px 16px;font:14px/1.3 var(--sans);color:var(--muted)}
+.read b{display:block;font:600 19px/1.3 var(--sans);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mini{position:relative;height:110px}
+.mini>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12.5px var(--sans);fill:var(--muted);paint-order:stroke;stroke:var(--sheet);stroke-width:3px}
+.rbar{display:flex;height:26px;border-radius:4px;overflow:hidden;border:1px solid var(--rule);background:var(--sheet2)}
+.rbar i{display:block;height:100%;transition:width .2s}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font:13.5px/1.3 var(--sans);color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.pad{padding:14px}
+.multi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--rule)}
+.multi>div{background:var(--sheet);position:relative}
+.multi .fig{min-height:150px;height:160px}
+.multi p{font:13.5px/1.3 var(--sans);color:var(--muted);margin:0;padding:6px 10px}
+.protos{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:12px}
+.protos figure{margin:0;font:13px/1.3 var(--sans);color:var(--muted);text-align:center}
+.protos canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:3px;border:3px solid var(--rule);display:block}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:5px}
+.thumbs canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;border:2px solid var(--rule);border-radius:2px;cursor:pointer;display:block}
+.thumbs canvas.sel{outline:2px solid var(--ink);outline-offset:1px}
+.sub{font:600 14px/1.3 var(--sans);color:var(--ink);margin:0 0 8px}
+.note{font:14px/1.45 var(--sans);color:var(--muted);margin:0}
+table{border-collapse:collapse;width:100%;font:15px/1.4 var(--sans)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600}
+.scroll{overflow-x:auto}
+footer{padding-block:40px 64px;font:14px/1.6 var(--sans);color:var(--muted)}
+footer .wrap{max-width:1240px}
+@media(max-width:999px){.bench,.chap-head,.hero-top{grid-template-columns:minmax(0,1fr)}.rig{order:-1}.lesson{max-width:none}}
+@media(max-width:600px){.hero-figs{grid-template-columns:minmax(0,1fr)}body{font-size:16.5px}.multi .fig{height:130px;min-height:130px}input[type=range]{width:110px}table{font-size:13.5px}th,td{padding:8px 6px}}
+@media(prefers-reduced-motion:reduce){.rbar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band hero">
+<div class="wrap">
+<div class="hero-top">
+<h1>Clustering by hand: mixture models and spectral clustering</h1>
+<p>Seven chapters with a live instrument in each. Step the algorithms yourself, try to break them, and watch what the math is doing to the points.</p>
+</div>
+<div class="hero-figs">
+<div class="sheet"><div class="fig" id="heroA"></div><div class="cap"><span><b>Gaussian mixture.</b> EM fits three components, one step at a time.</span><button id="heroReplay">Replay</button></div></div>
+<div class="sheet"><div class="fig" id="heroB"></div><div class="cap"><span><b>Spectral clustering.</b> Two rings, separated by cutting a similarity graph.</span></div></div>
+</div>
+</div>
+</header>
+
+<nav class="toc" aria-label="Chapters"><div class="wrap">
+<a href="#mix"><span>1</span>Mixture models</a>
+<a href="#em"><span>2</span>The EM algorithm</a>
+<a href="#kmeans"><span>3</span>K-means as EM</a>
+<a href="#labels"><span>4</span>Label switching</a>
+<a href="#bernoulli"><span>5</span>Bernoulli mixtures</a>
+<a href="#cuts"><span>6</span>Normalized cuts</a>
+<a href="#laplacian"><span>7</span>Laplacian eigenvectors</a>
+<a href="#compare"><span>8</span>Which to use</a>
+</div></nav>
+
+<main>
+<!-- ============ 1 ============ -->
+<section class="chap band" id="mix"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 1</p><h2>A mixture model is a story about where each point came from</h2></div>
+<p class="lede">Clustering with a mixture model means inverting a generative story: guess which hidden component produced each point, and how sure you are.</p></div>
+<div class="bench">
+<div class="lesson">
+<div class="try"><h3>Try this</h3>
+<ol>
+<li>Press <b>Sample 60 points</b>. Each tick on the axis was made by first picking a component, then drawing from that component's bell curve.</li>
+<li>Press <b>Hide true labels</b>. The grey ticks are all a clustering algorithm ever sees.</li>
+<li>Move your pointer (or tap) across the plot. The bar shows the <i>responsibilities</i>: how much each component claims the point at that position.</li>
+<li>Drag a round handle under a peak to move that component, and raise or lower the weight sliders.</li>
+</ol>
+<p class="see"><b>What to notice:</b> responsibilities change smoothly. Where two curves overlap, a point is genuinely shared, so this is <i>soft</i> clustering. Raising a component's weight \(\pi_k\) widens the territory it claims, even with the same mean and spread.</p>
+</div>
+<p>A mixture model says the data density is a weighted sum of simpler densities:</p>
+<div class="eq">$$p(\mathbf x)=\sum_{k=1}^{K}\pi_k\,\mathcal N(\mathbf x\mid\boldsymbol\mu_k,\boldsymbol\Sigma_k),\qquad \pi_k\ge 0,\ \ \sum_k\pi_k=1.$$</div>
+<p>The cleanest way to read it is as a two-step generative process with a hidden (latent) label \(z\):</p>
+<div class="eq">$$z\sim\text{Categorical}(\boldsymbol\pi),\qquad \mathbf x\mid z=k\ \sim\ \mathcal N(\boldsymbol\mu_k,\boldsymbol\Sigma_k).$$</div>
+<p>Summing out \(z\) gives back the mixture density. Clustering is the reverse question: given \(\mathbf x\), which \(z\) produced it? Bayes' rule answers with the <b>responsibility</b> of component \(k\) for the point:</p>
+<div class="eq">$$r_k(\mathbf x)=p(z=k\mid\mathbf x)=\frac{\pi_k\,\mathcal N(\mathbf x\mid\boldsymbol\mu_k,\boldsymbol\Sigma_k)}{\sum_{j}\pi_j\,\mathcal N(\mathbf x\mid\boldsymbol\mu_j,\boldsymbol\Sigma_j)}.$$</div>
+<p>In the figure, the shaded curves are the numerator terms \(\pi_k\mathcal N(x\mid\mu_k,\sigma_k)\). The dark line is their sum, the denominator. The responsibility at any \(x\) is just each shaded height divided by the dark line's height. That one picture is most of the intuition you need for EM.</p>
+<p>The catch: here we <i>know</i> \(\pi,\mu,\sigma\). In practice we only have the grey ticks, and must learn the parameters and the responsibilities together. That chicken-and-egg problem is exactly what the EM algorithm solves.</p>
+</div>
+<div class="rig stick">
+<div class="sheet">
+<div class="fig" id="mixFig" style="height:300px"></div>
+<div class="pad" style="border-top:1px solid var(--rule)">
+<p class="sub" id="mixProbe">Responsibilities at x = 0.00</p>
+<div class="rbar" id="mixBar"></div>
+<div class="legend" id="mixLegend" style="margin-top:8px"></div>
+</div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<label for="mw0">π₁ <input type="range" id="mw0" min="0.05" max="1" step="0.01" value="0.35"></label>
+<label for="mw1">π₂ <input type="range" id="mw1" min="0.05" max="1" step="0.01" value="0.4"></label>
+<label for="mw2">π₃ <input type="range" id="mw2" min="0.05" max="1" step="0.01" value="0.25"></label>
+<button id="mixSample" class="pri">Sample 60 points</button>
+<button id="mixHide" aria-pressed="false">Hide true labels</button>
+</div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 2 ============ -->
+<section class="chap band" id="em"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 2</p><h2>EM: guess the labels, refit the model, repeat</h2></div>
+<p class="lede">Expectation–Maximization alternates two easy problems in place of one hard one. Each round is guaranteed not to lower the likelihood.</p></div>
+<div class="bench">
+<div class="lesson">
+<div class="try"><h3>Try this</h3>
+<ol>
+<li>Press <b>Run E-step</b>. Points take on blended colors: those are the responsibilities computed from the current (bad) ellipses.</li>
+<li>Press <b>Run M-step</b>. Each ellipse jumps to the weighted mean and covariance of the points that claim it.</li>
+<li>Keep alternating and watch the log-likelihood plot climb. It never goes down.</li>
+<li>Press <b>New start</b> several times on <b>Overlapping</b> or <b>Four blobs</b> and run to convergence. Sometimes EM settles with two ellipses sharing one blob: a <i>local</i> maximum.</li>
+<li>Click empty space on the plot to add points and watch the fit adapt.</li>
+</ol>
+<p class="see"><b>What to notice:</b> on <b>Elongated</b>, the ellipses rotate to match the data. K-means cannot do that (Chapter 3). Set K too high and an ellipse may shrink onto a few points, which is the collapse problem described below.</p>
+</div>
+<h3>The problem EM solves</h3>
+<p>Given points \(\mathbf x_1,\dots,\mathbf x_N\), we want parameters \(\theta=\{\pi_k,\boldsymbol\mu_k,\boldsymbol\Sigma_k\}\) that maximize the log-likelihood</p>
+<div class="eq">$$\ell(\theta)=\sum_{i=1}^{N}\log\sum_{k=1}^{K}\pi_k\,\mathcal N(\mathbf x_i\mid\boldsymbol\mu_k,\boldsymbol\Sigma_k).$$</div>
+<p>The sum inside the log couples every component, so setting the gradient to zero gives no closed form. But if we <i>knew</i> each label \(z_i\), the problem would split into \(K\) separate, trivial Gaussian fits. EM exploits this. It doesn't know the labels, so it uses their posterior probabilities in place of the true labels.</p>
+<h3>E-step: soft-label the data</h3>
+<p>Holding \(\theta\) fixed, compute the responsibility of every component for every point (the Chapter 1 formula):</p>
+<div class="eq">$$r_{ik}=\frac{\pi_k\,\mathcal N(\mathbf x_i\mid\boldsymbol\mu_k,\boldsymbol\Sigma_k)}{\sum_j\pi_j\,\mathcal N(\mathbf x_i\mid\boldsymbol\mu_j,\boldsymbol\Sigma_j)}.$$</div>
+<h3>M-step: refit with weighted data</h3>
+<p>Holding the \(r_{ik}\) fixed, each component is refit as if point \(i\) belonged to it with weight \(r_{ik}\). With \(N_k=\sum_i r_{ik}\), the "effective number of points" in component \(k\):</p>
+<div class="eq">$$\pi_k=\frac{N_k}{N},\qquad \boldsymbol\mu_k=\frac{1}{N_k}\sum_i r_{ik}\mathbf x_i,\qquad \boldsymbol\Sigma_k=\frac{1}{N_k}\sum_i r_{ik}(\mathbf x_i-\boldsymbol\mu_k)(\mathbf x_i-\boldsymbol\mu_k)^{\!\top}.$$</div>
+<p>These are the ordinary maximum-likelihood formulas for a Gaussian with every point weighted. That's the whole algorithm.</p>
+<details><summary>Why the likelihood can never go down (the ELBO view)</summary><div>
+<p>For any distribution \(q_i(z)\) over point \(i\)'s label, Jensen's inequality gives a lower bound on its log-likelihood:</p>
+<div class="eq">$$\log p(\mathbf x_i\mid\theta)=\log\sum_k q_i(k)\frac{p(\mathbf x_i,z{=}k\mid\theta)}{q_i(k)}\ \ge\ \sum_k q_i(k)\log\frac{p(\mathbf x_i,z{=}k\mid\theta)}{q_i(k)}\equiv\mathcal L_i(q_i,\theta).$$</div>
+<p>The gap is exactly a KL divergence: \(\log p(\mathbf x_i\mid\theta)-\mathcal L_i=\mathrm{KL}\big(q_i\,\|\,p(z\mid\mathbf x_i,\theta)\big)\ge 0\).</p>
+<p><b>E-step</b> maximizes \(\mathcal L\) over \(q\) by setting \(q_i(k)=p(z{=}k\mid\mathbf x_i,\theta^{\text{old}})=r_{ik}\). The KL term becomes zero, so the bound touches the true log-likelihood at \(\theta^{\text{old}}\).</p>
+<p><b>M-step</b> maximizes \(\mathcal L\) over \(\theta\). Only the expected complete-data log-likelihood depends on \(\theta\):</p>
+<div class="eq">$$Q(\theta,\theta^{\text{old}})=\sum_i\sum_k r_{ik}\big[\log\pi_k+\log\mathcal N(\mathbf x_i\mid\boldsymbol\mu_k,\boldsymbol\Sigma_k)\big].$$</div>
+<p>Then \(\ell(\theta^{\text{new}})\ge\mathcal L(q,\theta^{\text{new}})\ge\mathcal L(q,\theta^{\text{old}})=\ell(\theta^{\text{old}})\). EM is coordinate ascent on one objective, which is why the curve in the plot only climbs. This is also why EM converges to a <i>local</i> maximum (or saddle point), not necessarily the global one.</p>
+</div></details>
+<details><summary>Three practical pitfalls</summary><div>
+<p><b>Collapse.</b> If a component sits on a single point and its covariance shrinks to zero, \(\mathcal N\) becomes infinitely tall and \(\ell\to\infty\). The maximum-likelihood problem is ill-posed. Implementations add a small ridge \(\epsilon I\) to each \(\boldsymbol\Sigma_k\) (this page does), or use a prior (MAP-EM).</p>
+<p><b>Local optima.</b> Run several restarts (often seeded by K-means++) and keep the highest \(\ell\).</p>
+<p><b>Choosing K.</b> \(\ell\) always increases with K, so compare models with a penalized score such as BIC, or use held-out likelihood.</p>
+</div></details>
+</div>
+<div class="rig stick">
+<div class="sheet">
+<div class="fig" id="emFig" style="height:clamp(300px,40vh,400px)"></div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<button id="emStep" class="pri">Run E-step</button>
+<button id="emRun">Run to convergence</button>
+<button id="emNew">New start</button>
+<label for="emData">Data <select id="emData"><option value="three">Three blobs</option><option value="elong">Elongated</option><option value="overlap">Overlapping</option><option value="four">Four blobs</option><option value="unequal">Unequal sizes</option></select></label>
+<label for="emK">K <input type="range" id="emK" min="1" max="5" step="1" value="3"><output id="emKo">3</output></label>
+</div>
+<div class="pad" style="border-top:1px solid var(--rule)">
+<div class="read"><div>Iteration<b id="emIt">0</b></div><div>Next step<b id="emPhase">E-step</b></div><div>Log-likelihood<b id="emLL">–</b></div></div>
+<div class="mini" id="emLLfig" style="margin-top:8px"></div>
+<p class="note" id="emHover">Hover a point to see its responsibilities.</p>
+</div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 3 ============ -->
+<section class="chap band" id="kmeans"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 3</p><h2>K-means is EM with the softness turned off</h2></div>
+<p class="lede">Fix every covariance to the same tiny sphere \(\sigma^2 I\), make weights equal, and let \(\sigma\to 0\). EM's soft responsibilities harden into K-means' nearest-center assignments.</p></div>
+<div class="bench">
+<div class="lesson">
+<div class="try"><h3>Try this</h3>
+<ol>
+<li>Start with σ around 1.5 and press <b>Step</b> a few times. Points between blobs are blended colors, and the centers move cautiously.</li>
+<li>Slide σ down toward 0.05. Colors snap to pure hues and the <b>hardness</b> readout approaches 100%. Now each step is literally a K-means step.</li>
+<li>Toggle <b>Hard assignments</b>: with small σ, nothing visible changes. That's the limit in action.</li>
+<li>Push σ up to 3 and press <b>Run</b>. All centers drift to the middle of the data: with very wide components, every point is shared equally.</li>
+<li>Switch to <b>Elongated</b> with small σ. K-means cuts across the stretched clusters because it only knows spheres.</li>
+</ol>
+<p class="see"><b>What to notice:</b> the boundaries between colors are always straight lines halfway between centers (a Voronoi diagram) once σ is small. EM's full-covariance boundaries in Chapter 2 could curve.</p>
+</div>
+<h3>The derivation, in three lines</h3>
+<p>Constrain the Gaussian mixture: \(\boldsymbol\Sigma_k=\sigma^2 I\) for all \(k\) (shared, fixed, spherical) and \(\pi_k=1/K\). The E-step becomes</p>
+<div class="eq">$$r_{ik}=\frac{\exp\!\big(-\lVert\mathbf x_i-\boldsymbol\mu_k\rVert^2/2\sigma^2\big)}{\sum_j\exp\!\big(-\lVert\mathbf x_i-\boldsymbol\mu_j\rVert^2/2\sigma^2\big)}.$$</div>
+<p>This is a softmax over negative squared distances, with temperature \(2\sigma^2\). As \(\sigma\to0\) the softmax becomes an argmax: the closest center's term dominates every other by an exponentially growing factor.</p>
+<div class="eq">$$\lim_{\sigma\to0} r_{ik}=\begin{cases}1 & k=\arg\min_j\lVert\mathbf x_i-\boldsymbol\mu_j\rVert^2\\0&\text{otherwise.}\end{cases}$$</div>
+<p>The M-step for the means is unchanged, \(\boldsymbol\mu_k=\sum_i r_{ik}\mathbf x_i/N_k\), which with 0/1 responsibilities is just the centroid of the assigned points. That is exactly the K-means update.</p>
+<p>The objective agrees too. Up to constants, the expected complete-data log-likelihood is</p>
+<div class="eq">$$Q=-\frac{1}{2\sigma^2}\sum_i\sum_k r_{ik}\lVert\mathbf x_i-\boldsymbol\mu_k\rVert^2+\text{const},$$</div>
+<p>and with hard responsibilities, maximizing \(Q\) means minimizing the K-means distortion \(J=\sum_i\lVert\mathbf x_i-\boldsymbol\mu_{z_i}\rVert^2\). The guarantee carries over: every K-means iteration never increases \(J\), and it stops at a local minimum.</p>
+<h3>What K-means gives up</h3>
+<p>By fixing \(\boldsymbol\Sigma_k\) and \(\pi_k\), K-means assumes clusters are round, the same size, and equally common. It also throws away uncertainty: a point on a boundary gets a confident label anyway. In return it is fast, simple, and makes a good initializer for a full GMM. Some texts call this limit <i>hard EM</i>; the related "classification EM" keeps covariances but hardens assignments.</p>
+</div>
+<div class="rig stick">
+<div class="sheet">
+<div class="fig" id="kmFig" style="height:clamp(300px,42vh,420px)"></div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<label for="kmS">σ <input type="range" id="kmS" min="0" max="1" step="0.001" value="0.85"><output id="kmSo">1.00</output></label>
+<button id="kmStep" class="pri">Step</button>
+<button id="kmRun">Run</button>
+<button id="kmNew">New start</button>
+<button id="kmHard" aria-pressed="false">Hard assignments</button>
+<label for="kmData">Data <select id="kmData"><option value="three">Three blobs</option><option value="elong">Elongated</option><option value="unequal">Unequal sizes</option></select></label>
+</div>
+<div class="pad" style="border-top:1px solid var(--rule)">
+<div class="read"><div>Hardness (mean max r)<b id="kmHardV">–</b></div><div>Distortion J<b id="kmJ">–</b></div><div>Iteration<b id="kmIt">0</b></div></div>
+<p class="note" style="margin-top:8px">Hardness is the average of each point's largest responsibility: 1/K means fully shared, 100% means pure K-means.</p>
+</div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 4 ============ -->
+<section class="chap band" id="labels"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 4</p><h2>Unidentifiability: the labels mean nothing on their own</h2></div>
+<p class="lede">Swap the names of two components and the likelihood is unchanged. A K-component mixture has K! equally good answers, and this quietly breaks naive averaging.</p></div>
+<div class="bench">
+<div class="lesson">
+<div class="try"><h3>Try this</h3>
+<ol>
+<li>Press <b>Run 4 restarts</b>. The same data and the same algorithm give different color assignments: "component 1" lands on a different blob each time.</li>
+<li>Compare the log-likelihoods under each panel. Runs that found the same partition have <i>identical</i> scores even though the colors differ.</li>
+<li>Press <b>Permute labels</b>. Every component is renamed; no log-likelihood moves.</li>
+<li>In the sampler below, set separation near 1 and press <b>Run sampler</b>. The two traces cross and swap: that's <i>label switching</i>.</li>
+<li>Turn on <b>Relabel so μ₁ &lt; μ₂</b>. The traces become interpretable again.</li>
+</ol>
+<p class="see"><b>What to notice:</b> at large separation the sampler never switches, so it looks fine. It is still only exploring one of the two symmetric modes.</p>
+</div>
+<h3>Why it happens</h3>
+<p>A model is <b>identifiable</b> if different parameter values give different distributions. Mixtures fail this in a structured way. For any permutation \(\tau\) of \(\{1,\dots,K\}\),</p>
+<div class="eq">$$\sum_k\pi_k\,p(\mathbf x\mid\theta_k)=\sum_k\pi_{\tau(k)}\,p(\mathbf x\mid\theta_{\tau(k)}),$$</div>
+<p>so the likelihood surface has (at least) \(K!\) copies of every optimum. For maximum likelihood this is mostly harmless, because any copy gives the same clustering. It bites when you <b>combine</b> runs or samples:</p>
+<p><b>Averaging across restarts or ensembles.</b> Averaging "\(\boldsymbol\mu_1\)" across runs mixes different blobs into a meaningless point between them.</p>
+<p><b>Bayesian inference.</b> The posterior over \(\theta\) is symmetric with \(K!\) modes. A sampler that mixes well <i>should</i> jump between them (the crossing traces), so the posterior mean of every \(\mu_k\) collapses to the same value. A sampler that never switches is mixing poorly, even though its output looks cleaner.</p>
+<h3>Remedies</h3>
+<p><b>Identifiability constraints</b> such as \(\mu_1&lt;\mu_2&lt;\dots\) (the toggle). Simple, but in more than one dimension the choice of constraint can distort the estimates.</p>
+<p><b>Relabeling algorithms</b> that permute each run or sample to best match a reference, for example with the Hungarian algorithm on a cost matrix of label agreements.</p>
+<p><b>Label-invariant summaries</b>: report quantities that don't depend on names, such as the co-clustering probability \(P(z_i=z_j)\) or the predictive density \(p(\mathbf x)\).</p>
+<details><summary>Beyond relabeling: other ways mixtures are unidentifiable</summary><div>
+<p><b>Redundant components.</b> If \(\pi_k=0\), component \(k\)'s parameters can be anything. If two components are identical, only the sum of their weights is determined. Overfitted mixtures (K too large) live near these degenerate sets.</p>
+<p><b>Bernoulli mixtures in low dimensions.</b> With one binary variable, any mixture \(\sum_k\pi_k\,\text{Bern}(\mu_k)\) is just \(\text{Bern}(\sum_k\pi_k\mu_k)\): infinitely many parameter settings give the same distribution. Mixtures of Bernoullis become (generically) identifiable only with enough dimensions relative to K. This is a real caveat for the next chapter.</p>
+</div></details>
+</div>
+<div class="rig stick">
+<div class="sheet">
+<div class="multi" id="lsMulti"></div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<button id="lsRun" class="pri">Run 4 restarts</button>
+<button id="lsPerm">Permute labels</button>
+</div>
+</div>
+<div class="sheet">
+<div class="pad" style="padding-bottom:0"><p class="sub">Gibbs sampler for a 1D two-component mixture: traces of μ₁ and μ₂</p></div>
+<div class="fig" id="gbFig" style="height:200px;min-height:200px"></div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<label for="gbSep">Separation <input type="range" id="gbSep" min="0.4" max="5" step="0.1" value="2"><output id="gbSepo">2.0</output></label>
+<button id="gbRun" class="pri">Run sampler</button>
+<button id="gbSort" aria-pressed="false">Relabel so μ₁ &lt; μ₂</button>
+<span class="note" id="gbSw"></span>
+</div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 5 ============ -->
+<section class="chap band" id="bernoulli"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 5</p><h2>A mixture of Bernoullis: EM on black-and-white pictures</h2></div>
+<p class="lede">Nothing about EM is Gaussian-specific. Swap the component density for a product of coin flips and the same two steps learn prototype images from noisy binary glyphs.</p></div>
+<div class="bench">
+<div class="lesson">
+<div class="try"><h3>Try this</h3>
+<ol>
+<li>Press <b>Step</b> repeatedly. The learned prototypes start as grey noise and sharpen into shapes; each is the responsibility-weighted average of the glyphs.</li>
+<li>Click any small glyph to see which prototypes claim it.</li>
+<li>Raise <b>Pixel noise</b> to 0.3 (new data is drawn when you release the slider), then run to convergence. The prototypes stay clean even though no single glyph is: averaging cancels the noise.</li>
+<li>Set K to 3 (one too few). Watch two shapes merge into a blended "ghost" prototype. Set K to 6: a shape gets split, or a component is left with very little weight.</li>
+<li>Compare the learned row with the true shapes. They match, but in a scrambled order: label switching again.</li>
+</ol>
+<p class="see"><b>What to notice:</b> a prototype pixel near 0.5 (mid-grey) means "this component doesn't care about this pixel"; near 0 or 1 means it's a defining feature.</p>
+</div>
+<h3>The model</h3>
+<p>Each glyph is a vector \(\mathbf x\in\{0,1\}^D\) (here \(D=49\) pixels). Component \(k\) has a vector of pixel probabilities \(\boldsymbol\mu_k\in[0,1]^D\), and treats pixels as independent coin flips:</p>
+<div class="eq">$$p(\mathbf x\mid\boldsymbol\mu_k)=\prod_{d=1}^{D}\mu_{kd}^{\,x_d}(1-\mu_{kd})^{1-x_d},\qquad p(\mathbf x)=\sum_k\pi_k\,p(\mathbf x\mid\boldsymbol\mu_k).$$</div>
+<p>Pixels are independent <i>within</i> a component, but the mixture as a whole captures correlations. Knowing the centre pixel is on makes "plus" more likely, which predicts the arms are on too. That is how a mixture of simple pieces models dependent data.</p>
+<h3>EM, same shape as before</h3>
+<p><b>E-step:</b> compute responsibilities in log space (a product of 49 probabilities underflows quickly):</p>
+<div class="eq">$$\log\big(\pi_k p(\mathbf x_i\mid\boldsymbol\mu_k)\big)=\log\pi_k+\sum_d\big[x_{id}\log\mu_{kd}+(1-x_{id})\log(1-\mu_{kd})\big],$$</div>
+<p>then normalize with the log-sum-exp trick. <b>M-step:</b></p>
+<div class="eq">$$\pi_k=\frac{N_k}{N},\qquad \boldsymbol\mu_k=\frac{\sum_i r_{ik}\mathbf x_i}{N_k}.$$</div>
+<p>The prototype is literally a weighted average image. This page adds a Beta(2,2) prior (one pseudo-count of each value), giving \(\mu_{kd}=\big(\sum_i r_{ik}x_{id}+1\big)/(N_k+2)\). Without it, a pixel that is never on in a component gets \(\mu_{kd}=0\), and a single new glyph with that pixel on would get probability zero under that component.</p>
+<details><summary>Where this shows up</summary><div>
+<p>Binarized handwritten digits (Bishop's PRML §9.3.3 fits this model to MNIST), presence/absence of words in documents, yes/no survey answers, and gene presence across genomes. The same template works for any exponential-family component: a mixture of multinomials for word counts, or of Poissons for counts.</p>
+</div></details>
+</div>
+<div class="rig stick">
+<div class="sheet pad" style="display:grid;gap:14px">
+<div><p class="sub">Learned prototypes \(\boldsymbol\mu_k\) and weights \(\pi_k\)</p><div class="protos" id="bmProtos"></div></div>
+<div><p class="sub">True shapes used to generate the data</p><div class="protos" id="bmTrue"></div></div>
+<div><p class="sub">Glyphs (first 96 of 240), outlined by their most responsible prototype</p><div class="thumbs" id="bmThumbs"></div></div>
+<div id="bmSel" class="note">Click a glyph to see its responsibilities.</div>
+<div class="ctl">
+<button id="bmStep" class="pri">Step</button>
+<button id="bmRun">Run to convergence</button>
+<button id="bmNew">New start</button>
+<button id="bmData">New data</button>
+<label for="bmK">K <input type="range" id="bmK" min="2" max="6" step="1" value="4"><output id="bmKo">4</output></label>
+<label for="bmNoise">Pixel noise <input type="range" id="bmNoise" min="0" max="0.35" step="0.01" value="0.12"><output id="bmNoiseo">0.12</output></label>
+</div>
+<div class="read"><div>Iteration<b id="bmIt">0</b></div><div>Log-likelihood<b id="bmLL">–</b></div></div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 6 ============ -->
+<section class="chap band" id="cuts"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 6</p><h2>Spectral clustering starts with a graph and a cut</h2></div>
+<p class="lede">Mixture models fail when clusters aren't blob-shaped. Spectral clustering forgets shapes: connect nearby points into a graph, then find the cheapest way to cut it in two.</p></div>
+<div class="bench">
+<div class="lesson">
+<div class="try"><h3>Try this</h3>
+<ol>
+<li>Choose <b>Two moons</b> and press <b>K-means split</b>. It cuts straight across both moons, and the cut edges (drawn dark) are many and heavy.</li>
+<li>Press <b>Best normalized cut</b>. Only a handful of weak edges cross the boundary, and NCut drops sharply.</li>
+<li>Press <b>Isolate one point</b>. Its raw cut is a fraction of the K-means cut, yet NCut is about 1, the worst of the presets, because one side has almost no volume. On denser data, plain min-cut would happily pick splits like this; dividing by volume rules them out.</li>
+<li>Paint your own partition: choose a brush side, then drag over points. Try to beat the best NCut.</li>
+<li>Lower <b>Neighbors k</b> or <b>σ</b> to thin the graph and watch the moons come apart: at k = 4 they are separate components and the best cut is free.</li>
+</ol>
+<p class="see"><b>What to notice:</b> on <b>Two rings</b>, no straight line or ellipse separates the clusters, yet the graph cut does it easily because the rings are only weakly connected to each other.</p>
+</div>
+<h3>From points to a weighted graph</h3>
+<p>Connect each point to its \(k\) nearest neighbors (symmetrized: \(i\sim j\) if either is in the other's list) and weight each edge by a Gaussian similarity:</p>
+<div class="eq">$$w_{ij}=\exp\!\Big(-\frac{\lVert\mathbf x_i-\mathbf x_j\rVert^2}{2\sigma^2}\Big),\qquad d_i=\sum_j w_{ij}\ \text{(degree)}.$$</div>
+<p>Now "a cluster" means "a set of vertices with strong connections inside and weak connections out." The geometry is gone; only who-is-near-whom remains.</p>
+<h3>Cuts, and why the plain cut fails</h3>
+<p>For a split of the vertices into \(A\) and \(B=\bar A\), the cut is the total weight of edges crossing the split:</p>
+<div class="eq">$$\mathrm{cut}(A,B)=\sum_{i\in A}\sum_{j\in B}w_{ij}.$$</div>
+<p>Minimizing it alone is easy and useless: snipping off one outlier crosses almost nothing. We need to reward balanced splits. Shi and Malik's <b>normalized cut</b> divides by each side's <i>volume</i>, \(\mathrm{vol}(A)=\sum_{i\in A}d_i\), the total edge weight attached to it:</p>
+<div class="eq">$$\mathrm{NCut}(A,B)=\frac{\mathrm{cut}(A,B)}{\mathrm{vol}(A)}+\frac{\mathrm{cut}(A,B)}{\mathrm{vol}(B)}.$$</div>
+<p>A tiny \(A\) has a tiny volume, so the first term explodes. NCut has a nice reading: it is the probability that a random walk at stationarity jumps from \(A\) to \(B\) in one step, plus the same from \(B\) to \(A\). Good clusters are places a random walker tends to stay.</p>
+<p>The sibling criterion <b>RatioCut</b> divides by set sizes \(|A|,|B|\) instead of volumes; it leads to the unnormalized Laplacian.</p>
+<p>The bad news: minimizing NCut exactly is NP-hard. The good news, in Chapter 7: relax "each vertex is in A or B" to "each vertex gets a real number," and the answer becomes an eigenvector.</p>
+</div>
+<div class="rig stick">
+<div class="sheet">
+<div class="fig" id="ncFig" style="height:clamp(300px,42vh,420px)"></div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<button id="ncBest" class="pri">Best normalized cut</button>
+<button id="ncKm">K-means split</button>
+<button id="ncIso">Isolate one point</button>
+<button id="ncLine">Vertical line</button>
+<span class="ctl" role="group" aria-label="Brush side" style="gap:6px"><span style="color:var(--muted)">Brush</span><button id="ncBrushA" aria-pressed="true">Side A</button><button id="ncBrushB" aria-pressed="false">Side B</button></span>
+</div>
+<div class="pad ctl graphctl" style="border-top:1px solid var(--rule)"></div>
+<div class="pad" style="border-top:1px solid var(--rule)">
+<div class="read"><div>cut(A,B)<b id="ncCut">–</b></div><div>vol(A), vol(B)<b id="ncVol">–</b></div><div>|A|, |B|<b id="ncSize">–</b></div><div>NCut<b id="ncN">–</b></div></div>
+</div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 7 ============ -->
+<section class="chap band" id="laplacian"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 7</p><h2>The graph Laplacian's eigenvectors draw the clusters for you</h2></div>
+<p class="lede">The smallest eigenvectors of the Laplacian are the smoothest functions on the graph. Smooth functions are nearly constant inside clusters and change between them, so they encode the clustering.</p></div>
+<div class="bench">
+<div class="lesson">
+<div class="try"><h3>Try this</h3>
+<ol>
+<li>On <b>Two rings</b>, set <b>Neighbors k</b> to 4. The readout shows 2 connected components, and the eigenvalue chart shows <i>two</i> eigenvalues at exactly 0.</li>
+<li>Select <b>v₁</b> and <b>v₂</b>. With a disconnected graph, both are constant on each ring: they're indicator vectors in disguise.</li>
+<li>Raise k until the rings connect (one component). Now λ₂ lifts slightly above 0 but stays far below λ₃. Select <b>v₂</b>, the Fiedler vector: it is still nearly two flat levels.</li>
+<li>Look at the <b>Spectral embedding</b> panel. In eigenvector coordinates each cluster collapses to a tight clump, so K-means there is trivial.</li>
+<li>Switch to <b>Three groups</b>, set clusters to 3, and look for the gap after λ₃.</li>
+</ol>
+<p class="see"><b>What to notice:</b> higher eigenvectors (v₄, v₅, …) oscillate within clusters, like higher harmonics of a vibrating string. The number of small eigenvalues before a big jump (the <i>eigengap</i>) suggests the number of clusters.</p>
+</div>
+<h3>The Laplacian measures roughness</h3>
+<p>With \(W\) the weight matrix and \(D=\mathrm{diag}(d_i)\), the (unnormalized) graph Laplacian is \(L=D-W\). Its key property: for any vector \(\mathbf f\) assigning a number to each vertex,</p>
+<div class="eq">$$\mathbf f^{\top}L\,\mathbf f=\tfrac12\sum_{i,j}w_{ij}\,(f_i-f_j)^2.$$</div>
+<p>So \(\mathbf f^\top L\mathbf f\) is small exactly when \(\mathbf f\) barely changes across strong edges. Three consequences follow:</p>
+<p><b>1.</b> \(L\) is positive semidefinite, and the constant vector \(\mathbf 1\) has eigenvalue 0.</p>
+<p><b>2.</b> The multiplicity of eigenvalue 0 equals the number of connected components, and the zero eigenspace is spanned by the components' indicator vectors. A perfectly separated graph hands you the clustering directly.</p>
+<p><b>3.</b> Real graphs are <i>nearly</i> disconnected. By perturbation theory, the first few eigenvectors are then nearly piecewise constant, and that's the regime the figure lets you explore.</p>
+<h3>From NCut to an eigenproblem</h3>
+<p>Encode a split as \(f_i=a\) for \(i\in A\) and \(f_i=-b\) for \(i\in B\), with constants chosen so \(\mathbf f^\top D\mathbf 1=0\). Then a short calculation gives</p>
+<div class="eq">$$\mathrm{NCut}(A,B)=\frac{\mathbf f^\top L\,\mathbf f}{\mathbf f^\top D\,\mathbf f}.$$</div>
+<p>Minimizing over two-valued \(\mathbf f\) is NP-hard. <b>Relax</b> it, allowing any real \(\mathbf f\) with \(\mathbf f^\top D\mathbf 1=0\), and this Rayleigh quotient is minimized by the second solution of the generalized eigenproblem</p>
+<div class="eq">$$L\mathbf v=\lambda D\mathbf v\quad\Longleftrightarrow\quad L_{\text{rw}}\mathbf v=\lambda\mathbf v,\qquad L_{\text{rw}}=I-D^{-1}W.$$</div>
+<p>That vector is the <b>Fiedler vector</b> \(\mathbf v_2\). To turn it back into a cut, threshold it. "Best normalized cut" in Chapter 6 sorts the points by \(\mathbf v_2\) and tries every threshold, keeping the lowest NCut: Shi and Malik's sweep.</p>
+<h3>The full algorithm for K clusters</h3>
+<p><b>1.</b> Build \(W\) and compute the first \(K\) eigenvectors of the normalized Laplacian. <b>2.</b> Stack them as columns of an \(N\times K\) matrix, so each point gets a row \(\mathbf y_i\in\mathbb R^K\) (Ng–Jordan–Weiss use \(L_{\text{sym}}=I-D^{-1/2}WD^{-1/2}\) and normalize rows to unit length). <b>3.</b> Run K-means on the rows. The embedding panel shows those rows. The eigenvectors did the hard work, so K-means only has to separate tight clumps.</p>
+<details><summary>Which Laplacian is shown here, and why it matters</summary><div>
+<p>The figure computes eigenpairs of \(L_{\text{sym}}\) (symmetric, numerically convenient) and displays \(\mathbf v=D^{-1/2}\mathbf u\), the eigenvectors of \(L_{\text{rw}}\). The two share eigenvalues. The \(L_{\text{rw}}\) vectors are the ones that are exactly piecewise constant on components; \(L_{\text{sym}}\) vectors are scaled by \(\sqrt{d_i}\). Von Luxburg's tutorial recommends normalized over unnormalized Laplacians, since they are consistent as the data grows and match the NCut objective.</p>
+<p>The final clustering here follows Ng–Jordan–Weiss: row-normalized \(L_{\text{sym}}\) eigenvectors, then K-means with restarts.</p>
+</div></details>
+<details><summary>Practical notes: σ, k, and cost</summary><div>
+<p>Results depend strongly on the graph. Too few neighbors fragments clusters into many components; too many (or too large σ) bridges separate clusters. A common heuristic sets σ near the typical k-th-neighbor distance. A dense eigendecomposition costs \(O(N^3)\); large problems use sparse graphs and Lanczos-type solvers to get only the first few eigenvectors.</p>
+</div></details>
+</div>
+<div class="rig stick">
+<div class="sheet">
+<div class="fig" id="lpFig" style="height:clamp(280px,38vh,380px)"></div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<span class="ctl" role="group" aria-label="Color points by" id="lpVecs" style="gap:6px"></span>
+</div>
+<div class="pad ctl graphctl" style="border-top:1px solid var(--rule)"></div>
+<div class="pad ctl" style="border-top:1px solid var(--rule)">
+<label for="lpK">Clusters <input type="range" id="lpK" min="2" max="4" step="1" value="2"><output id="lpKo">2</output></label>
+<span class="note" id="lpComp"></span>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--rule)">
+<div style="border-right:1px solid var(--rule)"><p class="sub" style="padding:10px 12px 0">Smallest eigenvalues</p><div class="fig" id="lpEig" style="height:170px;min-height:170px"></div></div>
+<div><p class="sub" style="padding:10px 12px 0">Spectral embedding</p><div class="fig" id="lpEmb" style="height:170px;min-height:170px"></div></div>
+</div>
+</div>
+</div>
+</div>
+</div></section>
+
+<!-- ============ 8 ============ -->
+<section class="chap band" id="compare"><div class="wrap">
+<div class="chap-head"><div><p class="n">Chapter 8</p><h2>Which method, when</h2></div>
+<p class="lede">Each method is a different answer to "what is a cluster?" Choose the one whose answer matches your data.</p></div>
+<div class="scroll sheet">
+<table>
+<thead><tr><th></th><th>Gaussian mixture (EM)</th><th>K-means</th><th>Spectral clustering</th></tr></thead>
+<tbody>
+<tr><th>A cluster is…</th><td>a region of high density shaped like an ellipse</td><td>the points closest to a center</td><td>a set of points strongly connected to each other and weakly to the rest</td></tr>
+<tr><th>Assignments</th><td>soft (probabilities)</td><td>hard</td><td>hard (after K-means in the embedding)</td></tr>
+<tr><th>Shapes it handles</th><td>ellipses of any size, orientation, weight</td><td>equal-sized spheres</td><td>any shape that is connected: moons, rings, manifolds</td></tr>
+<tr><th>Gives you a density</th><td>yes, \(p(\mathbf x)\), so you can score new points</td><td>no</td><td>no; new points need extra machinery</td></tr>
+<tr><th>Main knobs</th><td>K, covariance type, initialization</td><td>K, initialization</td><td>K, graph type, k or σ</td></tr>
+<tr><th>Failure modes</th><td>local optima, collapse, label switching</td><td>local optima, non-convex clusters</td><td>sensitive to σ and k; \(O(N^3)\) if done densely</td></tr>
+</tbody></table>
+</div>
+<p class="note" style="margin-top:16px;max-width:80ch">The threads connect: EM is coordinate ascent on a lower bound; K-means is its zero-variance limit; spectral clustering ends with K-means in a space where the clusters have become blobs.</p>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">
+<p><b>Further reading.</b> C. M. Bishop, <i>Pattern Recognition and Machine Learning</i>, ch. 9 (mixtures and EM, including Bernoulli mixtures). U. von Luxburg, <a href="https://arxiv.org/abs/0711.0189">A Tutorial on Spectral Clustering</a> (2007). J. Shi and J. Malik, "Normalized Cuts and Image Segmentation," <i>IEEE TPAMI</i> (2000). A. Ng, M. Jordan, Y. Weiss, "On Spectral Clustering: Analysis and an Algorithm," <i>NeurIPS</i> (2001). M. Stephens, "Dealing with Label Switching in Mixture Models," <i>JRSS B</i> (2000).</p>
+<p>All data on this page is synthetic and generated in your browser; every computation runs live.</p>
+</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const TAU=Math.PI*2;
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rng(seed){let s=seed>>>0||1;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+function gauss(r){let u=0;while(u===0)u=r();const v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)}
+const dist2=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=(a[i]-b[i])**2;return s};
+function lse(l){let mx=-Infinity;for(const x of l)if(x>mx)mx=x;let s=0;for(const x of l)s+=Math.exp(x-mx);return mx+Math.log(s)}
+function shuffle(a,r){for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+/* ---------- palette (resolved for canvas) ---------- */
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const P={c:[]};
+function readPal(){const g=v=>{probe.style.color='var('+v+')';const m=(getComputedStyle(probe).color.match(/[\d.]+/g)||[0,0,0]).map(Number);return m.slice(0,3)};
+  P.ink=g('--ink');P.muted=g('--muted');P.rule=g('--rule');P.sheet=g('--sheet');P.grid=g('--grid');P.accent=g('--accent');P.c=['--c0','--c1','--c2','--c3','--c4'].map(g)}
+readPal();
+const rgb=(a,al=1)=>'rgba('+(a[0]|0)+','+(a[1]|0)+','+(a[2]|0)+','+al+')';
+const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+function blend(r){const o=[0,0,0];for(let k=0;k<r.length;k++){const c=P.c[k%5];o[0]+=r[k]*c[0];o[1]+=r[k]*c[1];o[2]+=r[k]*c[2]}return o}
+
+/* ---------- canvas views ---------- */
+const views=[];const redrawers=[];
+function mkView(fig,draw,opt={}){
+  const cv=document.createElement('canvas');fig.appendChild(cv);
+  const v={fig,cv,ctx:cv.getContext('2d'),b:[-1,1,-1,1],W:0,H:0,s:1,ox:0,oy:0,pad:opt.pad??18,draw};
+  v.scale=()=>{const[x0,x1,y0,y1]=v.b,p=v.pad;v.s=Math.max(1e-6,Math.min((v.W-2*p)/(x1-x0),(v.H-2*p)/(y1-y0)));v.ox=v.W/2-(x0+x1)/2*v.s;v.oy=v.H/2+(y0+y1)/2*v.s};
+  v.fit=()=>{const W=fig.clientWidth,H=fig.clientHeight,d=Math.min(2,window.devicePixelRatio||1);v.W=W;v.H=H;cv.width=Math.max(1,Math.round(W*d));cv.height=Math.max(1,Math.round(H*d));v.ctx.setTransform(d,0,0,d,0,0);v.scale()};
+  v.X=x=>v.ox+x*v.s;v.Y=y=>v.oy-y*v.s;v.inv=(px,py)=>[(px-v.ox)/v.s,(v.oy-py)/v.s];
+  v.setB=b=>{v.b=b;v.scale()};
+  v.render=()=>{if(!v.W)return;v.ctx.clearRect(0,0,v.W,v.H);draw(v)};
+  v.ro=new ResizeObserver(()=>{v.fit();v.render()});v.ro.observe(fig);
+  views.push(v);return v}
+function evPos(el,e){const r=el.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+function bbox(X,m=.06){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of X){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}const dx=(x1-x0)*m+.05,dy=(y1-y0)*m+.05;return[x0-dx,x1+dx,y0-dy,y1+dy]}
+function gridBg(v){const c=v.ctx;let st=.25;while(st*v.s<34)st*=2;const[xa,yb]=v.inv(0,v.H),[xb,ya]=v.inv(v.W,0);c.strokeStyle=rgb(P.grid);c.lineWidth=1;c.beginPath();
+  for(let x=Math.ceil(xa/st)*st;x<=xb;x+=st){const px=Math.round(v.X(x))+.5;c.moveTo(px,0);c.lineTo(px,v.H)}
+  for(let y=Math.ceil(yb/st)*st;y<=ya;y+=st){const py=Math.round(v.Y(y))+.5;c.moveTo(0,py);c.lineTo(v.W,py)}c.stroke()}
+function dot(v,p,col,r=3.6,al=1){const c=v.ctx;c.beginPath();c.arc(v.X(p[0]),v.Y(p[1]),r,0,TAU);c.fillStyle=rgb(col,al);c.fill()}
+function cross(v,m,col,sz=7){const c=v.ctx,x=v.X(m[0]),y=v.Y(m[1]);c.beginPath();c.moveTo(x-sz,y);c.lineTo(x+sz,y);c.moveTo(x,y-sz);c.lineTo(x,y+sz);c.lineCap='round';c.strokeStyle=rgb(P.sheet);c.lineWidth=6;c.stroke();c.strokeStyle=rgb(col);c.lineWidth=2.6;c.stroke()}
+function ellipse(v,m,S,col){const[a,b,c]=S,t=(a+c)/2,d=Math.sqrt(((a-c)/2)**2+b*b),l1=t+d,l2=Math.max(t-d,1e-12),ang=.5*Math.atan2(2*b,a-c),ctx=v.ctx;
+  [1,2].forEach((s,i)=>{ctx.beginPath();ctx.ellipse(v.X(m[0]),v.Y(m[1]),Math.max(.5,Math.sqrt(l1)*s*v.s),Math.max(.5,Math.sqrt(l2)*s*v.s),-ang,0,TAU);if(!i){ctx.fillStyle=rgb(col,.09);ctx.fill()}ctx.strokeStyle=rgb(col,i?.55:.95);ctx.lineWidth=i?1.2:2;ctx.setLineDash(i?[5,4]:[]);ctx.stroke()});ctx.setLineDash([]);cross(v,m,col)}
+function miniLine(el,vals,opt={}){let svg=el.querySelector('svg');if(!svg){svg=document.createElementNS(NS,'svg');el.appendChild(svg)}
+  const W=el.clientWidth,H=el.clientHeight;if(!W)return;const l=10,r=10,t=10,b=20;
+  if(!vals.length){svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" text-anchor="middle">'+(opt.empty||'The trace appears after the first step')+'</text>';return}
+  let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<1e-9){hi+=1;lo-=1}
+  const X=i=>l+(vals.length<2?0:i/(vals.length-1))*(W-l-r),Y=v=>t+(hi-v)/(hi-lo)*(H-t-b);
+  const d=vals.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1)).join('');
+  svg.innerHTML='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+(H-b)+'" y2="'+(H-b)+'" stroke="var(--rule)"/><path d="'+d+'" fill="none" stroke="var(--accent)" stroke-width="2"/>'+(vals.length<80?vals.map((v,i)=>'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="2.4" fill="var(--accent)"/>').join(''):'')+'<text x="'+l+'" y="'+(H-5)+'">'+(opt.first||'step 1')+'</text><text x="'+(W-r)+'" y="'+(H-5)+'" text-anchor="end">'+(opt.lastLabel?opt.lastLabel(vals.length):vals.length)+'</text>'}
+const fmt=(x,d=2)=>Number.isFinite(x)?x.toFixed(d):'∞';
+function anim(fn,ms){let id=0,last=0,on=true;const loop=t=>{if(!on)return;if(t-last>=ms){last=t;if(fn()===false){on=false;return}}id=requestAnimationFrame(loop)};id=requestAnimationFrame(loop);return()=>{on=false;cancelAnimationFrame(id)}}
+
+/* ---------- datasets ---------- */
+function blob(r,n,m,cov){const[a,b,c]=cov,l11=Math.sqrt(a),l21=b/l11,l22=Math.sqrt(Math.max(c-l21*l21,1e-9)),o=[];for(let i=0;i<n;i++){const u=gauss(r),w=gauss(r);o.push([m[0]+l11*u,m[1]+l21*u+l22*w])}return o}
+function rot(sx,sy,th){const c=Math.cos(th),s=Math.sin(th);return[c*c*sx*sx+s*s*sy*sy,c*s*(sx*sx-sy*sy),s*s*sx*sx+c*c*sy*sy]}
+const DATA={
+  three:r=>[...blob(r,70,[-2.3,1.3],rot(.75,.55,.3)),...blob(r,70,[2.1,1.6],rot(.7,.6,-.4)),...blob(r,70,[0,-1.9],rot(.8,.55,0))],
+  elong:r=>[...blob(r,80,[-1.2,1.4],rot(2.2,.3,.5)),...blob(r,80,[1.3,-1.2],rot(2.2,.3,.5)),...blob(r,50,[3.2,2.6],rot(.45,.45,0))],
+  overlap:r=>[...blob(r,90,[-1.1,0],rot(1.3,.9,.4)),...blob(r,70,[1.0,.5],rot(.6,.45,0)),...blob(r,50,[0,-2.4],rot(1.1,.35,0))],
+  four:r=>[...blob(r,55,[-2,2],rot(.6,.6,0)),...blob(r,55,[2,2],rot(.6,.6,0)),...blob(r,55,[-2,-2],rot(.6,.6,0)),...blob(r,55,[2,-2],rot(.6,.6,0))],
+  unequal:r=>[...blob(r,150,[-1.2,0],rot(1.5,1.2,0)),...blob(r,30,[2.7,1.5],rot(.3,.3,0)),...blob(r,30,[2.5,-1.7],rot(.3,.3,0))]
+};
+
+/* ---------- Gaussian mixture EM ---------- */
+function gLog(p,m,S){const[a,b,c]=S,det=a*c-b*b,dx=p[0]-m[0],dy=p[1]-m[1];return -Math.log(TAU)-.5*Math.log(det)-.5*(c*dx*dx-2*b*dx*dy+a*dy*dy)/det}
+function gmmE(X,M){let ll=0;const R=X.map(p=>{const l=M.mu.map((m,k)=>Math.log(M.pi[k])+gLog(p,m,M.S[k]));const z=lse(l);ll+=z;return l.map(x=>Math.exp(x-z))});return{R,ll}}
+function gmmM(X,R,M,reg=2e-3){const K=M.mu.length,N=X.length;
+  for(let k=0;k<K;k++){let nk=0,sx=0,sy=0;for(let i=0;i<N;i++){const r=R[i][k];nk+=r;sx+=r*X[i][0];sy+=r*X[i][1]}
+    if(nk<1e-6){M.pi[k]=1e-6;continue}const mx=sx/nk,my=sy/nk;let a=0,b=0,c=0;
+    for(let i=0;i<N;i++){const r=R[i][k],dx=X[i][0]-mx,dy=X[i][1]-my;a+=r*dx*dx;b+=r*dx*dy;c+=r*dy*dy}
+    M.mu[k]=[mx,my];M.S[k]=[a/nk+reg,b/nk,c/nk+reg];M.pi[k]=nk/N}
+  const s=M.pi.reduce((a,b)=>a+b);M.pi=M.pi.map(p=>p/s)}
+function gmmInit(X,K,r){const n=X.length,idx=new Set();while(idx.size<Math.min(K,n))idx.add(Math.floor(r()*n));
+  let mx=0,my=0;X.forEach(p=>{mx+=p[0];my+=p[1]});mx/=n;my/=n;let v=0;X.forEach(p=>{v+=(p[0]-mx)**2+(p[1]-my)**2});v/=2*n;const s2=v*.3;
+  return{mu:[...idx].map(i=>X[i].slice()),S:Array.from({length:K},()=>[s2,0,s2]),pi:Array(K).fill(1/K)}}
+function gmmFit(X,K,r,iters=150){const M=gmmInit(X,K,r);let last=-Infinity,res;for(let t=0;t<iters;t++){res=gmmE(X,M);gmmM(X,res.R,M);if(Math.abs(res.ll-last)<1e-7*Math.abs(res.ll))break;last=res.ll}res=gmmE(X,M);return{M,R:res.R,ll:res.ll}}
+function kmeans(Pt,K,r,restarts=8,iters=80){let best=null;
+  for(let t=0;t<restarts;t++){const C=[Pt[Math.floor(r()*Pt.length)].slice()];
+    while(C.length<K){const d=Pt.map(p=>Math.min(...C.map(c=>dist2(p,c))));const s=d.reduce((a,b)=>a+b,0);let u=r()*s,i=0;while(i<Pt.length-1&&(u-=d[i])>0)i++;C.push(Pt[i].slice())}
+    const lab=new Array(Pt.length).fill(-1);
+    for(let it=0;it<iters;it++){let ch=false;Pt.forEach((p,i)=>{let bk=0,bd=Infinity;C.forEach((c,k)=>{const d=dist2(p,c);if(d<bd){bd=d;bk=k}});if(lab[i]!==bk){lab[i]=bk;ch=true}});
+      for(let k=0;k<K;k++){const m=new Array(Pt[0].length).fill(0);let n=0;Pt.forEach((p,i)=>{if(lab[i]===k){n++;for(let j=0;j<p.length;j++)m[j]+=p[j]}});if(n)C[k]=m.map(x=>x/n)}
+      if(!ch)break}
+    const J=Pt.reduce((s,p,i)=>s+dist2(p,C[lab[i]]),0);if(!best||J<best.J)best={lab,C,J}}
+  return best}
+
+
+/* ---------- Hero A: EM animating ---------- */
+function initHeroA(){
+  const X=DATA.three(rng(11));let M,R=null,stop=null,it=0,last=-Infinity;
+  const v=mkView($('heroA'),v=>{gridBg(v);X.forEach((p,i)=>dot(v,p,R?blend(R[i]):P.muted,3.4,R?1:.6));if(M)M.mu.forEach((m,k)=>ellipse(v,m,M.S[k],P.c[k]))});
+  v.setB(bbox(X));
+  const step=()=>{const e=gmmE(X,M);R=e.R;gmmM(X,R,M);it++;const done=Math.abs(e.ll-last)<1e-6*Math.abs(e.ll)||it>60;last=e.ll;R=gmmE(X,M).R;v.render();return!done};
+  const start=()=>{if(stop)stop();const r=rng(5);M=gmmInit(X,3,r);M.mu=[[-.2,2.6],[.6,2.2],[-.4,1.8]];R=null;it=0;last=-Infinity;v.render();
+    if(reduceMotion){while(step());return}stop=anim(step,260)};
+  $('heroReplay').onclick=start;start();redrawers.push(()=>v.render())}
+
+/* ---------- Chapter 1: 1D mixture ---------- */
+function initMix(){
+  const fig=$('mixFig'),comps=[{m:-2.2,s:.75},{m:.4,s:1.0},{m:2.9,s:.6}];let probeX=0,samples=[],hide=false,drag=-1;
+  const svg=document.createElementNS(NS,'svg');fig.appendChild(svg);
+  const xr=[-5.5,5.5],ml=14,mr=14,mt=14,mb=62;let W=0,H=0;
+  const wts=()=>{const raw=[0,1,2].map(i=>+$('mw'+i).value),s=raw.reduce((a,b)=>a+b);return raw.map(x=>x/s)};
+  const npdf=(x,m,s)=>Math.exp(-.5*((x-m)/s)**2)/(s*Math.sqrt(TAU));
+  const X=x=>ml+(x-xr[0])/(xr[1]-xr[0])*(W-ml-mr),Xi=px=>Math.max(xr[0],Math.min(xr[1],xr[0]+(px-ml)/(W-ml-mr)*(xr[1]-xr[0])));
+  function draw(){W=fig.clientWidth;H=fig.clientHeight;if(!W)return;const pi=wts(),base=H-mb,xs=[];let ymax=0;
+    for(let i=0;i<=220;i++){const x=xr[0]+(xr[1]-xr[0])*i/220;let t=0;comps.forEach((c,k)=>t+=pi[k]*npdf(x,c.m,c.s));xs.push([x,t]);ymax=Math.max(ymax,t)}
+    const Y=y=>base-y/ymax*(base-mt)*.94;let h='';
+    comps.forEach((c,k)=>{let d='M'+X(xr[0])+','+base;for(const[x]of xs)d+='L'+X(x).toFixed(1)+','+Y(pi[k]*npdf(x,c.m,c.s)).toFixed(1);d+='L'+X(xr[1])+','+base+'Z';h+='<path d="'+d+'" fill="var(--c'+k+')" fill-opacity=".16" stroke="var(--c'+k+')" stroke-width="1.6"/>'});
+    h+='<path d="'+xs.map(([x,t],i)=>(i?'L':'M')+X(x).toFixed(1)+','+Y(t).toFixed(1)).join('')+'" fill="none" stroke="var(--ink)" stroke-width="2.4"/>';
+    h+='<line x1="'+ml+'" x2="'+(W-mr)+'" y1="'+base+'" y2="'+base+'" stroke="var(--muted)"/>';
+    for(let t=-5;t<=5;t++){const x=X(t);h+='<line x1="'+x+'" x2="'+x+'" y1="'+base+'" y2="'+(base+4)+'" stroke="var(--muted)"/>';if(t%(W<520?2:1)===0)h+='<text x="'+x+'" y="'+(base+17)+'" text-anchor="middle">'+t+'</text>'}
+    samples.forEach(s=>{const x=X(s.x).toFixed(1);h+='<line x1="'+x+'" x2="'+x+'" y1="'+(base+24)+'" y2="'+(base+38)+'" stroke="'+(hide?'var(--muted)':'var(--c'+s.z+')')+'" stroke-width="1.8"/>'});
+    comps.forEach((c,k)=>{h+='<circle cx="'+X(c.m)+'" cy="'+(base+50)+'" r="8" fill="var(--sheet)" stroke="var(--c'+k+')" stroke-width="3" style="cursor:grab"><title>Drag to move component '+(k+1)+'</title></circle>'});
+    const px=X(probeX);h+='<line x1="'+px+'" x2="'+px+'" y1="'+mt+'" y2="'+base+'" stroke="var(--ink)" stroke-dasharray="4 4"/>';
+    svg.innerHTML=h;
+    const num=comps.map((c,k)=>pi[k]*npdf(probeX,c.m,c.s)),tot=num.reduce((a,b)=>a+b)||1;
+    $('mixBar').innerHTML=num.map((n,k)=>'<i style="width:'+(n/tot*100).toFixed(2)+'%;background:var(--c'+k+')"></i>').join('');
+    $('mixProbe').textContent='Responsibilities at x = '+probeX.toFixed(2);
+    $('mixLegend').innerHTML=num.map((n,k)=>'<span><i style="background:var(--c'+k+')"></i>Component '+(k+1)+': '+(n/tot*100).toFixed(1)+'%</span>').join('')}
+  svg.addEventListener('pointerdown',e=>{const[px,py]=evPos(svg,e),base=H-mb;drag=-1;
+    if(py>base+36){let bd=18;comps.forEach((c,k)=>{const d=Math.abs(px-X(c.m));if(d<bd){bd=d;drag=k}})}
+    svg.setPointerCapture(e.pointerId);if(drag<0)probeX=Xi(px);draw()});
+  svg.addEventListener('pointermove',e=>{const[px]=evPos(svg,e);if(drag>=0)comps[drag].m=Xi(px);else if(e.pointerType==='mouse'||e.buttons)probeX=Xi(px);draw()});
+  svg.addEventListener('pointerup',()=>drag=-1);
+  [0,1,2].forEach(i=>$('mw'+i).addEventListener('input',draw));
+  $('mixSample').onclick=()=>{const r=rng(Math.random()*1e9|0),pi=wts();samples=[];for(let i=0;i<60;i++){let u=r(),z=0;while(z<2&&(u-=pi[z])>0)z++;samples.push({z,x:comps[z].m+comps[z].s*gauss(r)})}draw()};
+  $('mixHide').onclick=e=>{hide=!hide;e.currentTarget.setAttribute('aria-pressed',hide);draw()};
+  new ResizeObserver(draw).observe(fig)}
+
+/* ---------- Chapter 2: EM on a 2D GMM ---------- */
+function initEM(){
+  const S={X:[],M:null,R:null,phase:'E',it:0,ll:[],hover:-1,seed:1,stop:null};
+  const v=mkView($('emFig'),v=>{gridBg(v);const c=v.ctx;
+    S.X.forEach((p,i)=>dot(v,p,S.R?blend(S.R[i]):P.muted,3.6,S.R?1:.65));
+    S.M.mu.forEach((m,k)=>ellipse(v,m,S.M.S[k],P.c[k]));
+    if(S.hover>=0){const p=S.X[S.hover];c.beginPath();c.arc(v.X(p[0]),v.Y(p[1]),8,0,TAU);c.strokeStyle=rgb(P.ink);c.lineWidth=2;c.stroke()}});
+  const K=()=>+$('emK').value;
+  function ui(){$('emIt').textContent=S.it;$('emPhase').textContent=S.phase==='E'?'E-step':'M-step';$('emStep').textContent=S.phase==='E'?'Run E-step':'Run M-step';
+    $('emLL').textContent=S.ll.length?S.ll[S.ll.length-1].toFixed(2):'–';miniLine($('emLLfig'),S.ll,{first:'iteration 1'});hoverText();v.render()}
+  function hoverText(){const el=$('emHover');if(S.hover<0||!S.R){el.textContent=S.R?'Hover or tap a point to see its responsibilities.':'Points are grey until the first E-step assigns responsibilities.';return}
+    el.textContent='Selected point: '+S.R[S.hover].map((r,k)=>'component '+(k+1)+' '+(r*100).toFixed(0)+'%').join(', ')}
+  function newStart(){halt();S.M=gmmInit(S.X,K(),rng(S.seed++*7919));S.R=null;S.phase='E';S.it=0;S.ll=[];ui()}
+  function newData(){S.X=DATA[$('emData').value](rng(21));v.setB(bbox(S.X));S.seed=1;newStart()}
+  function step(){if(S.phase==='E'){const e=gmmE(S.X,S.M);S.R=e.R;S.ll.push(e.ll);S.phase='M'}else{gmmM(S.X,S.R,S.M);S.phase='E';S.it++}}
+  function halt(){if(S.stop){S.stop();S.stop=null}$('emRun').textContent='Run to convergence'}
+  $('emStep').onclick=()=>{halt();step();ui()};
+  $('emRun').onclick=()=>{if(S.stop){halt();return}$('emRun').textContent='Stop';
+    const tick=()=>{if(S.phase==='E')step();step();const L=S.ll,n=L.length;ui();if(S.it>300||(n>2&&Math.abs(L[n-1]-L[n-2])<1e-6*Math.abs(L[n-1]))){halt();return false}};
+    if(reduceMotion){while(tick()!==false);}else S.stop=anim(tick,110)};
+  $('emNew').onclick=newStart;$('emData').onchange=newData;
+  $('emK').oninput=()=>{$('emKo').textContent=K();newStart()};
+  const near=(px,py)=>{let bi=-1,bd=144;S.X.forEach((p,i)=>{const d=(v.X(p[0])-px)**2+(v.Y(p[1])-py)**2;if(d<bd){bd=d;bi=i}});return bi};
+  v.cv.addEventListener('pointermove',e=>{const[px,py]=evPos(v.cv,e),h=near(px,py);if(h!==S.hover){S.hover=h;hoverText();v.render()}});
+  v.cv.addEventListener('pointerdown',e=>{const[px,py]=evPos(v.cv,e),h=near(px,py);if(h>=0){S.hover=h;hoverText();v.render();return}
+    S.X.push(v.inv(px,py));if(S.R){const e2=gmmE(S.X,S.M);S.R=e2.R;S.ll.push(e2.ll);S.phase='M'}S.hover=S.X.length-1;ui()});
+  new ResizeObserver(()=>miniLine($('emLLfig'),S.ll,{first:'iteration 1'})).observe($('emLLfig'));
+  newData();redrawers.push(()=>v.render())}
+
+/* ---------- Chapter 3: K-means as a limit ---------- */
+function initKM(){
+  const Kc=3,S={X:[],mu:[],trail:[],it:0,hard:false,stop:null,seed:3};
+  const sig=()=>.03*Math.pow(100,+$('kmS').value);
+  function resp(){const s2=2*sig()**2;return S.X.map(p=>{const d=S.mu.map(m=>dist2(p,m));if(S.hard){let b=0;d.forEach((x,k)=>{if(x<d[b])b=k});return d.map((x,k)=>k===b?1:0)}const l=d.map(x=>-x/s2),z=lse(l);return l.map(x=>Math.exp(x-z))})}
+  let R=[];
+  const v=mkView($('kmFig'),v=>{gridBg(v);const c=v.ctx;S.X.forEach((p,i)=>dot(v,p,blend(R[i]),3.6));
+    S.trail.forEach((tr,k)=>{c.beginPath();tr.forEach((m,j)=>j?c.lineTo(v.X(m[0]),v.Y(m[1])):c.moveTo(v.X(m[0]),v.Y(m[1])));c.strokeStyle=rgb(P.c[k],.7);c.lineWidth=1.5;c.setLineDash([3,3]);c.stroke();c.setLineDash([])});
+    S.mu.forEach((m,k)=>{c.beginPath();c.arc(v.X(m[0]),v.Y(m[1]),Math.max(2,sig()*v.s),0,TAU);c.strokeStyle=rgb(P.c[k],.8);c.lineWidth=1.3;c.setLineDash([5,4]);c.stroke();c.setLineDash([]);cross(v,m,P.c[k],8)})});
+  function ui(){R=resp();const hard=R.reduce((s,r)=>s+Math.max(...r),0)/R.length;$('kmHardV').textContent=(hard*100).toFixed(1)+'%';
+    const J=S.X.reduce((s,p)=>s+Math.min(...S.mu.map(m=>dist2(p,m))),0);$('kmJ').textContent=J.toFixed(1);$('kmIt').textContent=S.it;$('kmSo').textContent=sig().toFixed(sig()<.1?3:2);v.render()}
+  function step(){R=resp();let shift=0;S.mu=S.mu.map((m,k)=>{let n=0,x=0,y=0;S.X.forEach((p,i)=>{n+=R[i][k];x+=R[i][k]*p[0];y+=R[i][k]*p[1]});if(n<1e-9)return m;const nm=[x/n,y/n];shift+=dist2(nm,m);return nm});
+    S.mu.forEach((m,k)=>S.trail[k].push(m.slice()));S.it++;return shift}
+  function halt(){if(S.stop){S.stop();S.stop=null}$('kmRun').textContent='Run'}
+  function newStart(){halt();const r=rng(S.seed++*104729);const idx=shuffle([...S.X.keys()],r).slice(0,Kc);S.mu=idx.map(i=>S.X[i].slice());S.trail=S.mu.map(m=>[m.slice()]);S.it=0;ui()}
+  function newData(){S.X=DATA[$('kmData').value](rng(33));v.setB(bbox(S.X));S.seed=3;newStart()}
+  $('kmStep').onclick=()=>{halt();step();ui()};
+  $('kmRun').onclick=()=>{if(S.stop){halt();return}$('kmRun').textContent='Stop';const tick=()=>{const sh=step();ui();if(sh<1e-10||S.it>400){halt();return false}};if(reduceMotion){while(tick()!==false);}else S.stop=anim(tick,90)};
+  $('kmNew').onclick=newStart;$('kmData').onchange=newData;$('kmS').oninput=ui;
+  $('kmHard').onclick=e=>{S.hard=!S.hard;e.currentTarget.setAttribute('aria-pressed',S.hard);ui()};
+  newData();redrawers.push(()=>v.render())}
+
+
+/* ---------- Chapter 4: restarts, permutations, Gibbs ---------- */
+function initLabels(){
+  const X=DATA.four(rng(7)),K=4,box=bbox(X);let perm=[0,1,2,3],runs=[],base=100;
+  const host=$('lsMulti');host.innerHTML=[0,1,2,3].map(i=>'<div><div class="fig" id="ls'+i+'"></div><p id="lsc'+i+'"></p></div>').join('');
+  const vs=[0,1,2,3].map(i=>{const v=mkView($('ls'+i),v=>{const r=runs[i];if(!r)return;X.forEach((p,j)=>{let b=0;r.R[j].forEach((x,k)=>{if(x>r.R[j][b])b=k});dot(v,p,P.c[perm[b]],2.6)});r.M.mu.forEach((m,k)=>cross(v,m,P.c[perm[k]],6))},{pad:10});v.setB(box);return v});
+  function caps(){runs.forEach((r,i)=>{$('lsc'+i).textContent='Run '+(i+1)+': log-likelihood '+r.ll.toFixed(2)})}
+  function run(){base+=4;runs=[0,1,2,3].map(i=>gmmFit(X,K,rng((base+i)*7477),200));caps();vs.forEach(v=>v.render())}
+  $('lsRun').onclick=run;
+  $('lsPerm').onclick=()=>{const r=rng(Math.random()*1e9|0);let p;do{p=shuffle([0,1,2,3],r)}while(p.every((x,i)=>x===perm[i]));perm=p;caps();vs.forEach(v=>v.render())};
+  run();redrawers.push(()=>vs.forEach(v=>v.render()));
+
+  /* Gibbs sampler, 1D, known unit variance, equal weights, prior mu ~ N(0, 3^2) */
+  const fig=$('gbFig'),svg=document.createElementNS(NS,'svg');fig.appendChild(svg);let trace=[],sorted=false,sep=1.2;
+  function sample(){sep=+$('gbSep').value;const r=rng(Math.random()*1e9|0),n=40,x=[];for(let i=0;i<n;i++)x.push((i<n/2?-sep/2:sep/2)+gauss(r));
+    let mu=[x[0],x[n-1]],T=900;trace=[];const tau2=9;
+    for(let t=0;t<T;t++){const cnt=[0,0],sum=[0,0];for(const xi of x){const a=Math.exp(-.5*(xi-mu[0])**2),b=Math.exp(-.5*(xi-mu[1])**2),z=r()<a/(a+b)?0:1;cnt[z]++;sum[z]+=xi}
+      mu=[0,1].map(k=>{const vv=1/(cnt[k]+1/tau2);return vv*sum[k]+Math.sqrt(vv)*gauss(r)});trace.push(mu.slice())}
+    let sw=0;for(let t=1;t<T;t++)if(Math.sign(trace[t][0]-trace[t][1])!==Math.sign(trace[t-1][0]-trace[t-1][1]))sw++;
+    $('gbSw').textContent='Label switches seen: '+sw;draw()}
+  function draw(){const W=fig.clientWidth,H=fig.clientHeight;if(!W||!trace.length)return;const l=34,r=10,t=10,b=24,T=trace.length;
+    const tr=sorted?trace.map(m=>[Math.min(...m),Math.max(...m)]):trace;let lo=Infinity,hi=-Infinity;tr.forEach(m=>m.forEach(x=>{lo=Math.min(lo,x);hi=Math.max(hi,x)}));lo=Math.min(lo,-sep/2)-.2;hi=Math.max(hi,sep/2)+.2;
+    const X=i=>l+i/(T-1)*(W-l-r),Y=y=>t+(hi-y)/(hi-lo)*(H-t-b);let h='';
+    [-sep/2,sep/2].forEach(y=>h+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(y)+'" y2="'+Y(y)+'" stroke="var(--muted)" stroke-dasharray="3 4"/>');
+    h+='<text x="'+(l-6)+'" y="'+(Y(sep/2)+4)+'" text-anchor="end">+'+(sep/2).toFixed(1)+'</text><text x="'+(l-6)+'" y="'+(Y(-sep/2)+4)+'" text-anchor="end">−'+(sep/2).toFixed(1)+'</text>';
+    [0,1].forEach(k=>{h+='<path d="'+tr.map((m,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(m[k]).toFixed(1)).join('')+'" fill="none" stroke="var(--c'+k+')" stroke-width="1.3" stroke-opacity=".9"/>'});
+    h+='<text x="'+l+'" y="'+(H-6)+'">sweep 1</text><text x="'+(W-r)+'" y="'+(H-6)+'" text-anchor="end">'+T+'</text>';
+    h+='<text x="'+(W-r)+'" y="'+(t+12)+'" text-anchor="end"><tspan fill="var(--c0)">μ₁</tspan>  <tspan fill="var(--c1)">μ₂</tspan>  dashed: true means</text>';svg.innerHTML=h}
+  $('gbSep').oninput=()=>{$('gbSepo').textContent=(+$('gbSep').value).toFixed(1)};$('gbSep').onchange=sample;
+  $('gbRun').onclick=sample;$('gbSort').onclick=e=>{sorted=!sorted;e.currentTarget.setAttribute('aria-pressed',sorted);draw()};
+  new ResizeObserver(draw).observe(fig);sample()}
+
+/* ---------- Chapter 5: mixture of Bernoullis ---------- */
+function initBern(){
+  const SH=['...#...\n...#...\n...#...\n#######\n...#...\n...#...\n...#...','#######\n#.....#\n#.....#\n#.....#\n#.....#\n#.....#\n#######','#.....#\n.#...#.\n..#.#..\n...#...\n..#.#..\n.#...#.\n#.....#','#......\n#......\n#......\n#......\n#......\n#......\n#######']
+    .map(s=>s.replace(/\n/g,'').split('').map(c=>c==='#'?1:0));
+  const names=['Plus','Frame','Cross','Corner'],TW=[.3,.25,.25,.2],D=49,N=240,SHOW=96;
+  const S={X:[],lab:[],mu:[],pi:[],R:null,ll:[],it:0,sel:-1,seed:1,dseed:5,stop:null};
+  const Kf=()=>+$('bmK').value;
+  function gen(){const r=rng(S.dseed*7919),nz=+$('bmNoise').value;S.X=[];S.lab=[];for(let i=0;i<N;i++){let u=r(),z=0;while(z<3&&(u-=TW[z])>0)z++;S.lab.push(z);S.X.push(SH[z].map(b=>r()<nz?1-b:b))}}
+  function init(){const r=rng(S.seed++*65537),K=Kf();S.mu=Array.from({length:K},()=>Array.from({length:D},()=>.3+.4*r()));S.pi=Array(K).fill(1/K);S.R=null;S.ll=[];S.it=0}
+  function E(){const K=S.mu.length,lm=S.mu.map(m=>m.map(Math.log)),l1=S.mu.map(m=>m.map(x=>Math.log(1-x)));let ll=0;
+    S.R=S.X.map(x=>{const l=[];for(let k=0;k<K;k++){let s=Math.log(S.pi[k]);for(let d=0;d<D;d++)s+=x[d]?lm[k][d]:l1[k][d];l.push(s)}const z=lse(l);ll+=z;return l.map(v=>Math.exp(v-z))});return ll}
+  function Mst(){const K=S.mu.length;for(let k=0;k<K;k++){let nk=0;const s=new Array(D).fill(0);S.X.forEach((x,i)=>{const r=S.R[i][k];nk+=r;for(let d=0;d<D;d++)if(x[d])s[d]+=r});S.mu[k]=s.map(v=>(v+1)/(nk+2));S.pi[k]=Math.max(nk/N,1e-6)}}
+  function iter(){E();Mst();const ll=E();S.ll.push(ll);S.it++;return ll}
+  function paint(cv,vals,border){const ctx=cv.getContext('2d'),img=ctx.createImageData(7,7);for(let d=0;d<D;d++){const c=lerp(P.sheet,P.ink,vals[d]);img.data[d*4]=c[0];img.data[d*4+1]=c[1];img.data[d*4+2]=c[2];img.data[d*4+3]=255}ctx.putImageData(img,0,0);cv.style.borderColor=border}
+  const mk=()=>{const c=document.createElement('canvas');c.width=7;c.height=7;return c};
+  $('bmTrue').innerHTML=SH.map((s,i)=>'<figure><canvas width="7" height="7" id="bmT'+i+'" aria-label="'+names[i]+' shape"></canvas><figcaption>'+names[i]+'</figcaption></figure>').join('');
+  const thumbs=[];for(let i=0;i<SHOW;i++){const c=mk();c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Glyph '+(i+1));c.onclick=()=>{S.sel=i;render()};c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();S.sel=i;render()}};thumbs.push(c)}
+  $('bmThumbs').append(...thumbs);
+  function render(){const K=S.mu.length;
+    $('bmProtos').innerHTML=S.mu.map((m,k)=>'<figure><canvas width="7" height="7" id="bmP'+k+'" aria-label="Prototype '+(k+1)+'"></canvas><figcaption>π = '+S.pi[k].toFixed(2)+'</figcaption></figure>').join('');
+    S.mu.forEach((m,k)=>paint($('bmP'+k),m,rgb(P.c[k%5])));SH.forEach((s,i)=>paint($('bmT'+i),s,rgb(P.rule)));
+    thumbs.forEach((c,i)=>{let col=rgb(P.rule);if(S.R){let b=0;S.R[i].forEach((x,k)=>{if(x>S.R[i][b])b=k});col=rgb(P.c[b%5])}paint(c,S.X[i],col);c.classList.toggle('sel',i===S.sel)});
+    const sel=$('bmSel');
+    if(S.sel<0)sel.textContent='Click a glyph to see its responsibilities.';
+    else if(!S.R)sel.textContent='Glyph '+(S.sel+1)+' (generated as '+names[S.lab[S.sel]]+'). Press Step to compute responsibilities.';
+    else{const r=S.R[S.sel];sel.innerHTML='';const p=document.createElement('p');p.className='note';p.style.marginBottom='6px';p.textContent='Glyph '+(S.sel+1)+' (generated as '+names[S.lab[S.sel]]+'): '+r.map((x,k)=>'prototype '+(k+1)+' '+(x*100).toFixed(0)+'%').join(', ');
+      const bar=document.createElement('div');bar.className='rbar';bar.innerHTML=r.map((x,k)=>'<i style="width:'+(x*100).toFixed(2)+'%;background:var(--c'+(k%5)+')"></i>').join('');sel.append(p,bar)}
+    $('bmIt').textContent=S.it;$('bmLL').textContent=S.ll.length?S.ll[S.ll.length-1].toFixed(1):'–'}
+  function halt(){if(S.stop){S.stop();S.stop=null}$('bmRun').textContent='Run to convergence'}
+  $('bmStep').onclick=()=>{halt();iter();render()};
+  $('bmRun').onclick=()=>{if(S.stop){halt();return}$('bmRun').textContent='Stop';const tick=()=>{iter();render();const L=S.ll,n=L.length;if(S.it>200||(n>2&&Math.abs(L[n-1]-L[n-2])<1e-7*Math.abs(L[n-1]))){halt();return false}};if(reduceMotion){while(tick()!==false);}else S.stop=anim(tick,90)};
+  $('bmNew').onclick=()=>{halt();init();render()};
+  $('bmData').onclick=()=>{halt();S.dseed++;gen();init();render()};
+  $('bmK').oninput=()=>{halt();$('bmKo').textContent=Kf();init();render()};
+  $('bmNoise').oninput=()=>{$('bmNoiseo').textContent=(+$('bmNoise').value).toFixed(2)};
+  $('bmNoise').onchange=()=>{halt();gen();init();render()};
+  gen();init();render();redrawers.push(render)}
+
+
+/* ---------- spectral machinery ---------- */
+const DATA2={
+  moons:r=>{const o=[];for(let i=0;i<80;i++){const t=Math.PI*(i+r())/80;o.push([Math.cos(t)+gauss(r)*.1,Math.sin(t)+gauss(r)*.1])}for(let i=0;i<80;i++){const t=Math.PI*(i+r())/80;o.push([1-Math.cos(t)+gauss(r)*.1,.38-Math.sin(t)+gauss(r)*.1])}return o},
+  rings:r=>{const o=[];for(let i=0;i<64;i++){const t=TAU*(i+r()*.8)/64,a=.68+gauss(r)*.05;o.push([a*Math.cos(t),a*Math.sin(t)])}for(let i=0;i<106;i++){const t=TAU*(i+r()*.8)/106,a=1.2+gauss(r)*.05;o.push([a*Math.cos(t),a*Math.sin(t)])}return o},
+  groups:r=>[...blob(r,55,[-1.3,.9],rot(.3,.3,0)),...blob(r,55,[1.3,1.0],rot(.6,.18,.6)),...blob(r,55,[0,-1.1],rot(.55,.2,0))]
+};
+function jacobiEig(A,n){const V=new Float64Array(n*n);for(let i=0;i<n;i++)V[i*n+i]=1;
+  for(let sw=0;sw<60;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=A[p*n+q]*A[p*n+q];if(off<1e-22)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const apq=A[p*n+q];if(Math.abs(apq)<1e-15)continue;
+      const th=(A[q*n+q]-A[p*n+p])/(2*apq),t=(th>=0?1:-1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=A[k*n+p],b=A[k*n+q];A[k*n+p]=c*a-s*b;A[k*n+q]=s*a+c*b}
+      for(let k=0;k<n;k++){const a=A[p*n+k],b=A[q*n+k];A[p*n+k]=c*a-s*b;A[q*n+k]=s*a+c*b}
+      for(let k=0;k<n;k++){const a=V[k*n+p],b=V[k*n+q];V[k*n+p]=c*a-s*b;V[k*n+q]=s*a+c*b}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>A[a*n+a]-A[b*n+b]);
+  return{vals:idx.map(i=>Math.max(0,A[i*n+i])),vecs:idx.map(j=>{const u=new Float64Array(n);for(let i=0;i<n;i++)u[i]=V[i*n+j];return u})}}
+function buildGraph(X,k,sigma){const n=X.length,W=new Float64Array(n*n),D2=new Float64Array(n*n);
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)D2[i*n+j]=dist2(X[i],X[j]);
+  for(let i=0;i<n;i++){const o=[...Array(n).keys()].filter(j=>j!==i).sort((a,b)=>D2[i*n+a]-D2[i*n+b]).slice(0,k);for(const j of o){const w=Math.exp(-D2[i*n+j]/(2*sigma*sigma));W[i*n+j]=W[j*n+i]=Math.max(w,1e-12)}}
+  const deg=new Float64Array(n);for(let i=0;i<n;i++){let s=0;for(let j=0;j<n;j++)s+=W[i*n+j];deg[i]=s}
+  const edges=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(W[i*n+j]>0)edges.push([i,j,W[i*n+j]]);
+  const seen=new Int32Array(n).fill(-1);let comp=0;for(let s=0;s<n;s++){if(seen[s]>=0)continue;const st=[s];seen[s]=comp;while(st.length){const i=st.pop();for(let j=0;j<n;j++)if(W[i*n+j]>0&&seen[j]<0){seen[j]=comp;st.push(j)}}comp++}
+  return{X,n,W,deg,edges,comp,compOf:seen}}
+function spectrum(G,m=10){const n=G.n,A=new Float64Array(n*n),is=G.deg.map(d=>1/Math.sqrt(d));
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)A[i*n+j]=(i===j?1:0)-is[i]*G.W[i*n+j]*is[j];
+  const e=jacobiEig(A,n);G.vals=e.vals.slice(0,m);G.U=e.vecs.slice(0,m);
+  G.V=G.U.map(u=>{const v=u.map((x,i)=>x*is[i]);let mx=0;v.forEach(x=>{if(Math.abs(x)>mx)mx=Math.abs(x)});let sg=0;v.forEach(x=>sg+=x);const f=(sg<0?-1:1)/(mx||1);return v.map(x=>x*f)});return G}
+function spectralLabels(G,K){const rows=[];for(let i=0;i<G.n;i++){const r=[];for(let k=0;k<K;k++)r.push(G.U[k][i]);const nr=Math.hypot(...r)||1;rows.push(r.map(x=>x/nr))}return kmeans(rows,K,rng(99),10).lab}
+function cutStats(G,side){let cut=0,va=0,vb=0,na=0;for(let i=0;i<G.n;i++){if(side[i]){vb+=G.deg[i]}else{va+=G.deg[i];na++}}
+  for(const[i,j,w]of G.edges)if(side[i]!==side[j])cut+=w;return{cut,va,vb,na,nb:G.n-na,ncut:cut/va+cut/vb}}
+function sweepCut(G){const n=G.n,v=G.V[1],ord=[...Array(n).keys()].sort((a,b)=>v[a]-v[b]),side=new Uint8Array(n).fill(1);let cut=0,va=0,tot=0;G.deg.forEach(d=>tot+=d);let best=Infinity,bk=1;
+  for(let t=0;t<n-1;t++){const i=ord[t];let toA=0,toB=0;for(let j=0;j<n;j++){const w=G.W[i*n+j];if(!w||j===i)continue;if(side[j])toB+=w;else toA+=w}side[i]=0;cut+=toB-toA;va+=G.deg[i];const nc=cut/va+cut/(tot-va);if(nc<best){best=nc;bk=t+1}}
+  const out=new Uint8Array(n).fill(1);for(let t=0;t<bk;t++)out[ord[t]]=0;return out}
+function drawEdges(v,G,side){const c=v.ctx;c.lineWidth=1;for(const[i,j,w]of G.edges){if(side&&side[i]!==side[j])continue;c.strokeStyle=rgb(P.muted,.12+.3*w);c.beginPath();c.moveTo(v.X(G.X[i][0]),v.Y(G.X[i][1]));c.lineTo(v.X(G.X[j][0]),v.Y(G.X[j][1]));c.stroke()}
+  if(side){c.lineWidth=1.8;c.strokeStyle=rgb(P.ink,.85);c.beginPath();for(const[i,j]of G.edges)if(side[i]!==side[j]){c.moveTo(v.X(G.X[i][0]),v.Y(G.X[i][1]));c.lineTo(v.X(G.X[j][0]),v.Y(G.X[j][1]))}c.stroke()}}
+
+/* ---------- Hero B ---------- */
+function initHeroB(){const X=DATA2.rings(rng(4)),G=spectrum(buildGraph(X,6,.4),3),lab=spectralLabels(G,2);
+  const v=mkView($('heroB'),v=>{gridBg(v);drawEdges(v,G);X.forEach((p,i)=>dot(v,p,P.c[lab[i]],3.4))});v.setB(bbox(X));redrawers.push(()=>v.render())}
+
+/* ---------- shared graph state for chapters 6 and 7 ---------- */
+const SP={data:'moons',k:8,sv:.5,G:null,side:null,K:2,sel:1,brush:0,listeners:[]};
+const sigOf=x=>.05*Math.pow(30,x);
+function rebuild(){const X=DATA2[SP.data](rng(SP.data==='rings'?4:SP.data==='moons'?12:8));SP.G=spectrum(buildGraph(X,SP.k,sigOf(SP.sv)),10);SP.side=sweepCut(SP.G);SP.lab=spectralLabels(SP.G,SP.K);SP.listeners.forEach(f=>f(true))}
+function buildGraphCtl(el,sfx){el.innerHTML='<label for="gd'+sfx+'">Data <select id="gd'+sfx+'"><option value="moons">Two moons</option><option value="rings">Two rings</option><option value="groups">Three groups</option></select></label>'+
+  '<label for="gk'+sfx+'">Neighbors k <input type="range" id="gk'+sfx+'" min="2" max="30" step="1"><output id="gko'+sfx+'"></output></label>'+
+  '<label for="gs'+sfx+'">σ <input type="range" id="gs'+sfx+'" min="0" max="1" step="0.01"><output id="gso'+sfx+'"></output></label>';
+  let tm=0;const later=()=>{clearTimeout(tm);tm=setTimeout(rebuild,140)};
+  $('gd'+sfx).onchange=e=>{SP.data=e.target.value;sync();rebuild()};
+  $('gk'+sfx).oninput=e=>{SP.k=+e.target.value;sync();later()};
+  $('gs'+sfx).oninput=e=>{SP.sv=+e.target.value;sync();later()}}
+function sync(){document.querySelectorAll('.graphctl').forEach((el,ix)=>{const s=ix+1;$('gd'+s).value=SP.data;$('gk'+s).value=SP.k;$('gko'+s).textContent=SP.k;$('gs'+s).value=SP.sv;$('gso'+s).textContent=sigOf(SP.sv).toFixed(2)})}
+
+/* ---------- Chapter 6: cuts ---------- */
+function initCuts(){
+  const v=mkView($('ncFig'),v=>{const G=SP.G;if(!G)return;gridBg(v);drawEdges(v,G,SP.side);G.X.forEach((p,i)=>dot(v,p,P.c[SP.side[i]],3.8))});
+  function stats(){const s=cutStats(SP.G,SP.side);$('ncCut').textContent=fmt(s.cut,3);$('ncVol').textContent=fmt(s.va,1)+', '+fmt(s.vb,1);$('ncSize').textContent=s.na+', '+s.nb;$('ncN').textContent=(s.na&&s.nb)?fmt(s.ncut,4):'∞';v.render()}
+  SP.listeners.push(fresh=>{if(fresh)v.setB(bbox(SP.G.X));stats()});
+  $('ncBest').onclick=()=>{SP.side=sweepCut(SP.G);stats()};
+  $('ncKm').onclick=()=>{const r=kmeans(SP.G.X,2,rng(5),10);SP.side=Uint8Array.from(r.lab);stats()};
+  $('ncIso').onclick=()=>{const G=SP.G;let b=0;G.deg.forEach((d,i)=>{if(d<G.deg[b])b=i});SP.side=new Uint8Array(G.n).fill(1);SP.side[b]=0;stats()};
+  $('ncLine').onclick=()=>{const xs=SP.G.X.map(p=>p[0]).sort((a,b)=>a-b),m=xs[xs.length>>1];SP.side=Uint8Array.from(SP.G.X.map(p=>p[0]<m?0:1));stats()};
+  const setB=b=>{SP.brush=b;$('ncBrushA').setAttribute('aria-pressed',b===0);$('ncBrushB').setAttribute('aria-pressed',b===1)};
+  $('ncBrushA').onclick=()=>setB(0);$('ncBrushB').onclick=()=>setB(1);
+  let painting=false;const paint=e=>{const[px,py]=evPos(v.cv,e);let ch=false;SP.G.X.forEach((p,i)=>{if((v.X(p[0])-px)**2+(v.Y(p[1])-py)**2<324&&SP.side[i]!==SP.brush){SP.side[i]=SP.brush;ch=true}});if(ch)stats()};
+  v.cv.addEventListener('pointerdown',e=>{painting=true;v.cv.setPointerCapture(e.pointerId);paint(e)});
+  v.cv.addEventListener('pointermove',e=>{if(painting)paint(e)});
+  v.cv.addEventListener('pointerup',()=>painting=false);
+  redrawers.push(()=>v.render())}
+
+/* ---------- Chapter 7: Laplacian eigenvectors ---------- */
+function initLap(){
+  const neutral=()=>lerp(P.sheet,P.muted,.3);
+  const colorOf=x=>x<0?lerp(neutral(),P.c[0],Math.min(1,-x)):lerp(neutral(),P.c[1],Math.min(1,x));
+  const v=mkView($('lpFig'),v=>{const G=SP.G;if(!G)return;gridBg(v);drawEdges(v,G);G.X.forEach((p,i)=>dot(v,p,SP.sel<0?P.c[SP.lab[i]]:colorOf(G.V[SP.sel][i]),4))});
+  const em=mkView($('lpEmb'),v=>{const G=SP.G;if(!G)return;const c=v.ctx;c.strokeStyle=rgb(P.rule);c.beginPath();c.moveTo(v.X(v.b[0]),v.Y(0));c.lineTo(v.X(v.b[1]),v.Y(0));c.moveTo(v.X(0),v.Y(v.b[2]));c.lineTo(v.X(0),v.Y(v.b[3]));c.stroke();
+    G.X.forEach((p,i)=>dot(v,[G.V[1][i],G.V[2][i]],P.c[SP.lab[i]],3.2,.85));c.font='12px '+getComputedStyle(document.body).getPropertyValue('--sans');c.fillStyle=rgb(P.muted);c.fillText('v₂ →',v.W-38,v.H-8);c.fillText('v₃ ↑',8,16)},{pad:22});
+  const eig=$('lpEig'),esv=document.createElementNS(NS,'svg');eig.appendChild(esv);
+  function drawEig(){const G=SP.G,W=eig.clientWidth,H=eig.clientHeight;if(!G||!W)return;const m=8,vals=G.vals.slice(0,m),l=34,r=10,t=12,b=26,hi=Math.max(.05,vals[m-1]*1.12);
+    const X=i=>l+(i+.5)/m*(W-l-r),Y=y=>t+(1-y/hi)*(H-t-b);let gi=1,gv=-1;const eps=.01*vals[m-1]+1e-9;for(let i=1;i<6;i++){const g=(vals[i]-vals[i-1])/(vals[i]+eps);if(g>gv){gv=g;gi=i}}
+    let h='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="var(--muted)"/><text x="'+(l-6)+'" y="'+(Y(0)+4)+'" text-anchor="end">0</text><text x="'+(l-6)+'" y="'+(Y(hi*.9)+4)+'" text-anchor="end">'+(hi*.9).toFixed(2)+'</text>';
+    h+='<rect x="'+(X(gi-1)+6)+'" y="'+Y(vals[gi])+'" width="'+Math.max(2,X(gi)-X(gi-1)-12)+'" height="'+Math.max(1,Y(vals[gi-1])-Y(vals[gi]))+'" fill="var(--accent)" fill-opacity=".12"/>';
+    vals.forEach((y,i)=>{const on=i===SP.sel;h+='<line x1="'+X(i)+'" x2="'+X(i)+'" y1="'+Y(0)+'" y2="'+Y(y)+'" stroke="'+(on?'var(--ink)':'var(--muted)')+'" stroke-width="'+(on?2.5:1.5)+'"/><circle cx="'+X(i)+'" cy="'+Y(y)+'" r="'+(on?6:4.5)+'" fill="'+(on?'var(--ink)':'var(--sheet)')+'" stroke="var(--ink)" stroke-width="1.5" style="cursor:pointer" data-i="'+i+'"/>'+(W>300||i%2===0?'<text x="'+X(i)+'" y="'+(H-8)+'" text-anchor="middle">λ'+(i+1)+'</text>':'')});
+    esv.innerHTML=h;
+    const sug=gi;$('lpComp').textContent='Connected components: '+G.comp+'. Largest relative gap is after λ'+sug+' (shaded), suggesting '+sug+' cluster'+(sug>1?'s':'')+'. λ₂ = '+vals[1].toFixed(4)+'.'}
+  esv.addEventListener('click',e=>{const i=e.target.getAttribute&&e.target.getAttribute('data-i');if(i!=null)select(+i)});
+  const vb=$('lpVecs');vb.innerHTML='<span style="color:var(--muted)">Color by</span>'+[1,2,3,4,5,6].map(i=>'<button data-v="'+(i-1)+'" aria-pressed="false">v'+'₀₁₂₃₄₅₆'[i]+'</button>').join('')+'<button data-v="-1" aria-pressed="false">Final clusters</button>';
+  vb.querySelectorAll('button').forEach(b=>b.onclick=()=>select(+b.dataset.v));
+  function select(i){SP.sel=i;vb.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===i));drawEig();v.render()}
+  function fitEmb(){const G=SP.G;const pts=G.X.map((p,i)=>[G.V[1][i],G.V[2][i]]);em.setB(bbox(pts,.1))}
+  $('lpK').oninput=()=>{SP.K=+$('lpK').value;$('lpKo').textContent=SP.K;SP.lab=spectralLabels(SP.G,SP.K);v.render();em.render()};
+  SP.listeners.push(fresh=>{if(fresh){v.setB(bbox(SP.G.X));fitEmb()}drawEig();v.render();em.render()});
+  new ResizeObserver(drawEig).observe(eig);
+  select(1);redrawers.push(()=>{v.render();em.render()})}
+
+/* ---------- nav highlighting, theme, boot ---------- */
+function initNav(){const links=[...document.querySelectorAll('nav.toc a')],map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+  const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.remove('on'));map.get(e.target.id)?.classList.add('on')}})},{rootMargin:'-45% 0px -50% 0px'});
+  document.querySelectorAll('section.chap').forEach(s=>io.observe(s))}
+const repaint=()=>{readPal();redrawers.forEach(f=>{try{f()}catch(e){}})};
+const themeMO=new MutationObserver(repaint);themeMO.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class','style']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',repaint);
+document.querySelectorAll('.graphctl').forEach((el,i)=>buildGraphCtl(el,i+1));sync();
+[initHeroA,initHeroB,initMix,initEM,initKM,initLabels,initBern,initCuts,initLap,initNav].forEach(f=>{try{f()}catch(e){console.error(f.name,e)}});
+try{rebuild()}catch(e){console.error('rebuild',e)}
+
+}
+</script>
+</body>
+</html>
